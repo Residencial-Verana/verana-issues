@@ -1,0 +1,87 @@
+# Verana
+
+Plataforma de las 82 casas de Residencial Verana (Huehuetenango) para reportar problemas, ver cuáles comparten más casas y decidirlos por votación. **Cada casa cuenta.**
+
+- Todo se identifica por casa (`Casa E-11`), nunca por nombre de persona.
+- Una casa, un voto. Se ve qué casas votaron, nunca qué votó cada una.
+- Código abierto, para que cualquiera pueda revisar cómo se cuentan los votos.
+
+> Estado: **paso 1 de la demo**. Hay entrada por código de casa, padrón para administración y el esquema completo de la base de datos con sus reglas de acceso. Reportar, votaciones y la vista de la junta vienen en los siguientes pasos.
+
+## Cómo está hecho
+
+| Parte | Herramienta |
+|---|---|
+| Aplicación | Next.js 16 (App Router), TypeScript, Tailwind CSS 4 |
+| Base de datos y acceso | Supabase (Postgres con RLS y Auth) |
+| IA para agrupar reportes | OpenAI `gpt-6-luna` (paso 2) |
+| Diseño | Tokens del design system "Verana" en `design/tokens.json` |
+
+El código está en inglés; el texto que ven las casas, en español y de usted.
+
+## Primeros pasos
+
+Necesita Node 22 o más reciente.
+
+```bash
+npm install
+cp .env.example .env.local   # y complete los valores
+npm run dev                   # http://localhost:3000
+```
+
+### Base de datos
+
+Con la [CLI de Supabase](https://supabase.com/docs/guides/local-development) (ya viene en `devDependencies`):
+
+```bash
+npx supabase login
+npx supabase link --project-ref <ref-del-proyecto>
+npx supabase db push          # aplica supabase/migrations, incluidas las 82 casas
+```
+
+En el panel de Supabase, en **Authentication → Sign In / Providers**, desactive **Allow new users to sign up**: solo administración crea accesos.
+
+### Crear la primera cuenta de administración
+
+1. En **Authentication → Users**, cree un usuario con correo y contraseña.
+2. En el **SQL Editor**:
+   ```sql
+   insert into public.staff_users (user_id)
+   select id from auth.users where email = 'correo@de-administracion';
+   ```
+3. Entre en `/sign-in?staff=1`. En **Padrón** puede emitir la tarjeta de cada casa.
+
+Para que una casa sea de la junta:
+
+```sql
+insert into public.board_members (house_id) select id from public.houses where code = 'B-7';
+```
+
+## Cómo entra una casa
+
+Administración emite un código por casa, por ejemplo `E11-7KQ2-M9XD-4HPA`, y lo entrega impreso con un QR. El QR abre `/sign-in#c=…`: el código va después del `#`, así que el navegador nunca lo envía al servidor. Al emitir un código nuevo, el anterior deja de funcionar y la casa se desconecta de todos sus dispositivos. El código no se guarda en texto plano.
+
+## Cómo se protege el voto
+
+- `poll_participation` guarda **qué casas votaron**; `ballots` guarda **qué se votó**. No hay columna que los una, ni hora en ninguna de las dos.
+- Nadie inserta votos directamente: solo la función `cast_ballot()`.
+- Los votos se pueden leer solo cuando la votación cerró. Al cerrar se publica una huella (SHA-256) de todos los comprobantes.
+- Las reglas (fecha de cierre, quórum, opciones) quedan fijas al abrir la votación.
+- `audit_log` es un registro público encadenado: cada fila lleva el hash de la anterior y no se puede editar ni borrar. Nunca contiene votos.
+
+Antes de la primera votación real está planeado el nivel 2: firmas ciegas (RFC 9474), para que ni siquiera el servidor sepa, en el momento de votar, qué casa emite cada voto.
+
+## Pruebas
+
+```bash
+npm test            # pruebas de las funciones de casas y códigos
+npm run typecheck
+npm run lint
+npm run test:db     # migraciones + pruebas del esquema en un Postgres desechable
+```
+
+`npm run test:db` usa las variables estándar `PGHOST`, `PGPORT` y `PGUSER`; crea una base temporal, aplica las migraciones sobre un sustituto mínimo de Supabase (`supabase/tests/supabase_stub.sql`) y verifica, entre otras cosas, que una casa no pueda votar dos veces ni reportar a nombre de otra, que los votos no se vean antes del cierre y que el registro no se pueda alterar.
+
+## Diseño
+
+`design/tokens.json` viene del design system "Verana". `npm run tokens` (se corre solo antes de `dev` y `build`) genera `src/app/tokens.css` con los temas Día y Noche, que siguen el modo del teléfono.

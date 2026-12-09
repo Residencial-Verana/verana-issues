@@ -1,0 +1,1 @@
+-- Local development data. The 82 houses come from the migrations.
