@@ -16,6 +16,8 @@ export function StaffForm() {
           name="email"
           type="email"
           autoComplete="username"
+          key={state.email ?? ""}
+          defaultValue={state.email}
           className="min-h-12 rounded-sm border border-line-strong bg-sunken px-3"
         />
       </div>
@@ -41,7 +43,7 @@ export function StaffForm() {
         disabled={pending}
         className="min-h-12 rounded-md bg-terracotta px-6 text-[15px] font-bold text-surface hover:bg-terracotta-strong disabled:bg-sunken disabled:text-ink-muted"
       >
-        {pending ? "Entrando…" : "Entrar como administración"}
+        {pending ? "Entrando…" : "Entrar"}
       </button>
     </form>
   );

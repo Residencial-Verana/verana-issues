@@ -26,7 +26,7 @@ export function TurnoutBar({ voted, total, quorum }: { voted: number; total: num
 }
 
 /** One square per house, A-1 to G-2: who voted is public, what they voted never is. */
-export function ParticipationGrid({ voted }: { voted: Set<string> }) {
+export function ParticipationGrid({ voted, mine }: { voted: Set<string>; mine?: string }) {
   return (
     <div
       role="img"
@@ -37,7 +37,9 @@ export function ParticipationGrid({ voted }: { voted: Set<string> }) {
         <span
           key={code}
           title={`Casa ${code}: ${voted.has(code) ? "ya votó" : "no ha votado"}`}
-          className={`size-3 rounded-[3px] ${voted.has(code) ? "bg-olive" : "bg-sunken shadow-[inset_0_0_0_1px_var(--line-strong)]"}`}
+          className={`size-3 rounded-[3px] ${voted.has(code) ? "bg-olive" : "bg-sunken shadow-[inset_0_0_0_1px_var(--line-strong)]"} ${
+            code === mine ? "outline-2 outline-offset-1 outline-terracotta" : ""
+          }`}
         />
       ))}
     </div>

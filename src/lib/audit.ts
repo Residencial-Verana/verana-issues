@@ -49,7 +49,7 @@ export function describeEvent(action: string, d: Record<string, unknown>): strin
     case "issue.created":
       return `Nuevo problema: ${quote(d.issue)}.`;
     case "issue.status_changed":
-      return `${quote(d.issue)} pasó de ${STATUS_WORDS[String(d.from)] ?? d.from} a ${STATUS_WORDS[String(d.to)] ?? d.to}.`;
+      return `${quote(d.issue)} pasó a «${STATUS_WORDS[String(d.to)] ?? d.to}» (antes: «${STATUS_WORDS[String(d.from)] ?? d.from}»).`;
     case "issue.renamed":
       return `${quote(d.from)} ahora se llama ${quote(d.issue)}.`;
     case "issue.merged":
@@ -62,7 +62,7 @@ export function describeEvent(action: string, d: Record<string, unknown>): strin
       if (d.to === "comments") return `Se publicó para comentarios: ${quote(d.poll)}.`;
       if (d.to === "open") return `Abrió la votación: ${quote(d.poll)}. Las opciones y reglas quedaron fijas.`;
       if (d.to === "closed") return `Cerró la votación: ${quote(d.poll)}.`;
-      return `La votación ${quote(d.poll)} pasó de ${POLL_WORDS[String(d.from)] ?? d.from} a ${POLL_WORDS[String(d.to)] ?? d.to}.`;
+      return `La votación ${quote(d.poll)} pasó a «${POLL_WORDS[String(d.to)] ?? d.to}» (antes: «${POLL_WORDS[String(d.from)] ?? d.from}»).`;
     case "poll.edited":
       return `Se ajustaron las opciones de ${quote(d.question)}: ${((d.options as string[] | undefined) ?? []).join(" · ")}.`;
     case "poll.key_created":

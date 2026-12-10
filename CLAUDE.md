@@ -102,7 +102,7 @@ npm run test:db   # needs a local Postgres; uses PGHOST/PGPORT/PGUSER
 
 ## Certificate (done)
 
-- Closed polls show "Certificado de la votación" to every house: `GET /api/polls/[id]/certificate` (session required) builds a PDF with `pdf-lib` (`src/lib/certificate.ts`): result, dates, quorum, houses that took a ballot, every receipt with its option, the closing hash, the key fingerprint, the newest `audit_log` hash, and a QR to the results page. Standard PDF fonts (no embedding), so `clean()` swaps the thin spaces `Intl` puts in times.
+- Closed polls show "Certificado de la votación" to every house: `GET /api/polls/[id]/certificate` (session required) builds a PDF with `pdf-lib` (`src/lib/certificate.ts`): result, dates, quorum, houses that took a ballot, every receipt with its option, the closing hash, the key fingerprint, the newest `audit_log` hash, and a QR to the results page. Fonts: Atkinson Hyperlegible Next and Mono, embedded and subset (`@pdf-lib/fontkit`, read from `@fontsource` at request time; `outputFileTracingIncludes` in `next.config.ts` ships them with the route). Their Latin subset has no thin spaces, so `clean()` swaps the ones `Intl` puts in times.
 - "Descargar certificado" is always there; "Compartir" (share sheet, e.g. straight to WhatsApp) is added where `navigator.canShare({ files })` allows it, which includes Chrome on desktop. The PDF is fetched once and kept. If the browser refuses to share after the fetch (the tap's activation expired), the next tap shares it. The junta sees "envíelo hoy al grupo de WhatsApp".
 - `pollOutcome()` (`src/lib/outcome.ts`) is the one place that decides winner, tie and quorum for both the page and the PDF.
 
@@ -112,6 +112,20 @@ npm run test:db   # needs a local Postgres; uses PGHOST/PGPORT/PGUSER
 - Staff mark it in `/roster` (column "Junta", a checkbox with a confirm; `setBoardMember` writes through the staff session). The native `switch` attribute was skipped: Chrome needs a polyfill.
 - Trigger `board_members_audit` (migration `20261210000500_board_members_log.sql`) logs `board.member_added` / `board.member_removed` for every change, including straight SQL (actor "Sistema"). `update` is revoked: rows are only added or removed.
 - `/log` shows "La junta hoy" under its intro, so every house sees who can read report authorship.
+
+## Design critique pass (done)
+
+- **Shared confirm** `src/components/confirm.tsx`: `useConfirm()` (native `<dialog>`, focus starts on the safe button, Esc cancels) and `ConfirmSubmit` for server forms. Used for merging issues, publishing a poll (shows the question, options and dates), and every roster change. Do not use `window.confirm`.
+- **Times** never break between the number and "p. m.": `formatWhen`/`formatLong` join them with non-breaking spaces. A sentence ending in a time must not add its own period (`.replace(/\.?$/, ".")`).
+- **Vote**: the receipt screen shows the chosen option and says to write it down now; a lost answer that already arrived shows "Su voto llegó", not an error. Results confirm an exact receipt match ("Su voto se contó"), and anyone can paste the certificate's fingerprint to compare it. The house's own square is outlined in the grid.
+- **Sign-in** keeps the typed code or email after an error; QR errors say so.
+- **Report**: after sending, the success panel replaces the form and takes focus; a body error focuses the field.
+- **Log**: entry hashes are called "Sello" (chain), poll hashes "Huella del cierre"/"Huella de la llave". The check is first on phones and asks to note only the first 8 characters.
+- **Junta**: disclosures carry a chevron; the issue history reuses `describeEvent()` for poll events; status changes read «a» (antes: «de»). Poll setup lists what is missing to publish and warns before leaving with unsaved changes.
+- **Roster**: an issued card scrolls into view and takes focus; closing it or issuing another before printing asks first (the code is shown only once). Results appear in the changed row.
+- `(app)/error.tsx` (uses `retry`) and `not-found.tsx`, in Spanish.
+- **Loading skeletons**: every page with data of its own has a `loading.tsx` that renders what needs no data for real (titles, intros, fixed side boxes, the junta banner from its layout) and skeletons only where data goes. The fixed parts live in `src/app/(app)/intros.tsx`, used by both the page and its `loading.tsx`, so the text never drifts. `Skeleton`, `Line` and `Block` are in `src/components/skeleton.tsx` (`aria-busy` + `inert` + `aria-hidden`, one delayed "Cargando…" status); shared shapes in `src/app/(app)/skeletons.tsx`; styles in `globals.css` (tone mixed from the nearest background, `--skeleton-base`; shimmer only without reduced motion; `GrayText` in forced colors). Give `Line` the real text's size classes so bars sit on the real line pitch. `/report` has no skeleton on purpose: it is a form with no data, so its links use `prefetch` (full page ahead of time) and, without a boundary, the old screen stays until it arrives. The home page lives in the `(home)` route group so its `loading.tsx` never wraps other pages. Page titles are 28 px on phones, 36 px from `sm`.
+- Left for later (features, not fixes): result line on closed poll cards, merging near-duplicate ranking items, an "en ejecución" flow after a decision, batch card printing and roster filters, grouping the junta home as a work queue, saving report drafts, filtering the log.
 
 ## What's next (demo plan)
 

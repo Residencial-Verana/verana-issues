@@ -4,7 +4,11 @@ import { useState } from "react";
 import { verifyChain, type ChainCheck, type ChainRow } from "@/lib/audit";
 import { createClient } from "@/lib/supabase/browser";
 
-const group = (hash: string) => hash.toUpperCase().match(/.{1,4}/g)?.join(" ");
+const group = (hash: string) =>
+  hash
+    .toUpperCase()
+    .match(/.{1,4}/g)
+    ?.join(" ");
 
 /** Downloads the whole log and recomputes its chain of hashes here, in the browser. */
 export function ChainCheckButton() {
@@ -35,13 +39,22 @@ export function ChainCheckButton() {
             <p className="text-olive">
               Coincide: las {state.count} entradas están completas y en orden. Ninguna se cambió ni se borró.
             </p>
-            <p className="text-[14px] leading-5 text-ink-muted">Huella más reciente:</p>
-            <p className="font-mono font-bold tracking-[0.08em] [overflow-wrap:anywhere]">{group(state.last)}</p>
+            <p className="text-[14px] leading-5 text-ink-muted">Sello más reciente (anote estos 8 caracteres):</p>
+            <p className="font-mono text-[24px] leading-8 font-bold tracking-[0.08em]">
+              {group(state.last.slice(0, 8))}
+            </p>
+            <details>
+              <summary className="flex min-h-11 cursor-pointer items-center text-[15px] font-bold text-terracotta">
+                Ver el sello completo
+              </summary>
+              <p className="font-mono text-[15px] leading-6 [overflow-wrap:anywhere]">{group(state.last)}</p>
+            </details>
           </>
         ) : typeof state === "object" ? (
           <p className="font-bold text-danger">
-            No coincide en la entrada #{state.id}: {state.reason === "hash" ? "su contenido cambió" : "falta una entrada antes"}.
-            Avise a la comisión verificadora.
+            No coincide en la entrada #{state.id}:{" "}
+            {state.reason === "hash" ? "su contenido cambió" : "falta una entrada antes"}. Tome una captura de esta
+            pantalla y avise a la junta y a administración.
           </p>
         ) : null}
       </div>

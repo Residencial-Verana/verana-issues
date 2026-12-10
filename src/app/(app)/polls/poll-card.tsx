@@ -28,7 +28,10 @@ export function LivePollCard({ poll, voted, houseVoted }: { poll: Poll; voted: n
         {title}
       </h2>
       {open ? (
-        <TurnoutBar voted={voted} total={pollTotal(poll)} quorum={pollQuorum(poll)} />
+        <>
+          <p className="text-ink-muted">{poll.question}</p>
+          <TurnoutBar voted={voted} total={pollTotal(poll)} quorum={pollQuorum(poll)} />
+        </>
       ) : (
         <p className="text-ink-muted">{poll.question} Lea las opciones y coméntelas antes de que queden fijas.</p>
       )}

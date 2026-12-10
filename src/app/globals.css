@@ -9,6 +9,15 @@
 
 /* In a layer so Tailwind utilities (text-ink-muted on a link…) win over these defaults. */
 @layer base {
+  /* Tailwind 4 leaves buttons with the arrow; here they look like links, so they get the same hand.
+     Not on disabled or busy ones ("Emitiendo…" is aria-disabled). */
+  button:not(:disabled, [aria-disabled="true"]),
+  summary,
+  select:not(:disabled),
+  input:is([type="checkbox"], [type="radio"]):not(:disabled) {
+    cursor: pointer;
+  }
+
   html {
     background: var(--paper);
     color: var(--ink);
@@ -49,6 +58,81 @@ dialog:modal {
 dialog::backdrop {
   overflow: hidden;
   overscroll-behavior: contain;
+}
+
+/* Skeletons: placeholders shaped like the content that is still loading (components/skeleton.tsx).
+   Scoped to aria-busy so the styles never touch real content. The tone comes from the surface it sits on. */
+:root {
+  --skeleton-base: var(--paper);
+}
+
+.bg-surface {
+  --skeleton-base: var(--surface);
+}
+
+/* Re-declared on cards inside the skeleton, so each bar mixes with the background right behind it. */
+.skeleton[aria-busy="true"],
+.skeleton[aria-busy="true"] .bg-surface {
+  --skeleton-tone: color-mix(in oklab, var(--ink) 10%, var(--skeleton-base));
+  --skeleton-highlight: color-mix(in oklab, var(--ink) 3%, var(--skeleton-base));
+}
+
+.skeleton[aria-busy="true"] {
+  /* A text line: the element keeps the real text's size and line height, the bar sits on the line like glyphs. */
+  & .sk-line {
+    display: block;
+    block-size: 1lh;
+
+    &::before {
+      content: "";
+      display: block;
+      inline-size: var(--w, 100%);
+      block-size: 1.25cap;
+      margin-block-start: calc((1lh - 1.25cap) / 2);
+      border-radius: calc(1.25cap / 4);
+      background-color: var(--skeleton-tone);
+    }
+  }
+
+  /* A control or chip: the box keeps its own size and radius, filled with the tone. */
+  & .sk-block {
+    display: block;
+    background-color: var(--skeleton-tone);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .skeleton[aria-busy="true"] .sk-line::before,
+  .skeleton[aria-busy="true"] .sk-block {
+    /* Fixed, so every bar shares one sweep. */
+    background-image: linear-gradient(110deg, transparent 35%, var(--skeleton-highlight) 50%, transparent 65%);
+    background-size: 200vw 100%;
+    background-attachment: fixed;
+    animation: skeleton-shimmer 1.8s linear infinite;
+  }
+}
+
+@keyframes skeleton-shimmer {
+  from {
+    background-position: 100vw 0;
+  }
+  to {
+    background-position: -100vw 0;
+  }
+}
+
+@media (forced-colors: active) {
+  .skeleton[aria-busy="true"],
+  .skeleton[aria-busy="true"] .bg-surface {
+    --skeleton-tone: GrayText;
+    --skeleton-highlight: GrayText;
+  }
+
+  /* On the placeholders, not the container: it inherits and would wash out the cards' own borders. */
+  .skeleton[aria-busy="true"] .sk-line::before,
+  .skeleton[aria-busy="true"] .sk-block {
+    forced-color-adjust: none;
+  }
 }
 
 .skip-link {

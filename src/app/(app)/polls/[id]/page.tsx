@@ -11,7 +11,16 @@ import { groupHex } from "@/lib/blind";
 import { certificateFileName } from "@/lib/certificate";
 import { formatLong, formatWhen } from "@/lib/dates";
 import { compareHouseCodes } from "@/lib/houses";
-import { advancePolls, LETTERS, POLL_COLUMNS, pollIssue, pollQuorum, pollTotal, pollVoters, type Poll } from "@/lib/polls";
+import {
+  advancePolls,
+  LETTERS,
+  POLL_COLUMNS,
+  pollIssue,
+  pollQuorum,
+  pollTotal,
+  pollVoters,
+  type Poll,
+} from "@/lib/polls";
 import { pollOutcome, type ResultRow } from "@/lib/outcome";
 import { createClient } from "@/lib/supabase/server";
 import { addComment } from "../actions";
@@ -112,8 +121,13 @@ export default async function PollPage({ params }: PageProps<"/polls/[id]">) {
         </div>
         {loggedFingerprint ? (
           <div>
-            <dt className="text-[14px] leading-5 text-ink-muted">Llave de las papeletas</dt>
-            <dd className="font-mono text-[15px] leading-6 [overflow-wrap:anywhere]">{groupHex(loggedFingerprint, 4)}</dd>
+            <dt className="text-[14px] leading-5 text-ink-muted">Huella de la llave de esta votación</dt>
+            <dd className="font-mono text-[15px] leading-6 [overflow-wrap:anywhere]">
+              {groupHex(loggedFingerprint, 4)}
+            </dd>
+            <dd className="text-[14px] leading-5 text-ink-muted">
+              Su teléfono la compara con la del <Link href="/log">registro público</Link> antes de votar.
+            </dd>
           </div>
         ) : null}
         <div>
@@ -149,14 +163,19 @@ export default async function PollPage({ params }: PageProps<"/polls/[id]">) {
                 Las opciones quedan fijas el {formatLong(poll.comments_close_at!)}
               </span>
             </div>
-            <h1 className="font-display text-[36px] leading-[42px] font-semibold text-balance">{issue.title}</h1>
+            <h1 className="font-display text-[28px] leading-[34px] font-semibold text-balance sm:text-[36px] sm:leading-[42px]">
+              {issue.title}
+            </h1>
             <p className="text-ink-muted">
               La junta preparó estas opciones. Antes de votar, las casas pueden comentarlas: si una opción no se puede
               ejecutar, cuesta más de lo que dice o falta algo, este es el momento de decirlo.
             </p>
           </div>
 
-          <section aria-labelledby="options" className="flex flex-col gap-3 rounded-md border border-line bg-surface p-5">
+          <section
+            aria-labelledby="options"
+            className="flex flex-col gap-3 rounded-md border border-line bg-surface p-5"
+          >
             <h2 id="options" className="text-[20px] leading-[26px] font-bold">
               {poll.question}
             </h2>
@@ -165,17 +184,20 @@ export default async function PollPage({ params }: PageProps<"/polls/[id]">) {
                 <span className="flex-none font-mono font-bold">{option.letter}</span>
                 <span className="flex min-w-0 flex-col">
                   <span className="font-bold">{option.title}</span>
-                  {option.detail ? <span className="text-[15px] leading-[22px] text-ink-muted">{option.detail}</span> : null}
+                  {option.detail ? (
+                    <span className="text-[15px] leading-[22px] text-ink-muted">{option.detail}</span>
+                  ) : null}
                 </span>
               </div>
             ))}
-            <p className="text-[14px] leading-5 text-ink-muted">
-              Así se verán al votar. Todavía no se vota: la votación abre el {formatLong(poll.opens_at!)}
-            </p>
+            <p className="text-[14px] leading-5 text-ink-muted">Así se verán al votar.</p>
           </section>
 
           {viewer.house ? (
-            <section aria-labelledby="comment" className="flex flex-col gap-3 rounded-md border border-line bg-surface p-5">
+            <section
+              aria-labelledby="comment"
+              className="flex flex-col gap-3 rounded-md border border-line bg-surface p-5"
+            >
               <h2 id="comment" className="text-[20px] leading-[26px] font-bold">
                 Comente las opciones
               </h2>
@@ -226,8 +248,8 @@ export default async function PollPage({ params }: PageProps<"/polls/[id]">) {
               Quién lee los comentarios
             </h2>
             <p>
-              Solo la junta, con el número de su casa. No se publican. La junta puede ajustar las opciones hasta que queden
-              fijas, y cada cambio queda en el <Link href="/log">registro público</Link>.
+              Solo la junta, con el número de su casa. No se publican. La junta puede ajustar las opciones hasta que
+              queden fijas, y cada cambio queda en el <Link href="/log">registro público</Link>.
             </p>
           </section>
         </aside>
@@ -236,6 +258,19 @@ export default async function PollPage({ params }: PageProps<"/polls/[id]">) {
   }
 
   const turnout = <TurnoutBar voted={voters.size} total={total} quorum={quorum} />;
+  const voterCodes = [...voters].sort(compareHouseCodes);
+  const mine = viewer.house?.code;
+  // The squares are one image to a screen reader and have no tooltip on phones: the list says the same in text.
+  const voterList = (
+    <details>
+      <summary className="flex min-h-11 cursor-pointer items-center text-[15px] font-bold text-terracotta">
+        Ver la lista de casas que votaron
+      </summary>
+      <p className="font-mono text-[15px] leading-7">
+        {voterCodes.length ? voterCodes.join(" · ") : "Ninguna todavía."}
+      </p>
+    </details>
+  );
 
   // ---- Open: vote, with the live participation grid.
   if (poll.status === "open") {
@@ -249,7 +284,9 @@ export default async function PollPage({ params }: PageProps<"/polls/[id]">) {
               <Chip kind="open" />
               <span className="text-[14px] leading-5 text-ink-muted">Cierra el {closesLabel}</span>
             </div>
-            <h1 className="font-display text-[36px] leading-[42px] font-semibold text-balance">{issue.title}</h1>
+            <h1 className="font-display text-[28px] leading-[34px] font-semibold text-balance sm:text-[36px] sm:leading-[42px]">
+              {issue.title}
+            </h1>
             {issue.summary ? <p className="text-ink-muted">{issue.summary}</p> : null}
           </div>
           {viewer.house ? (
@@ -276,10 +313,12 @@ export default async function PollPage({ params }: PageProps<"/polls/[id]">) {
               Participación
             </h2>
             {turnout}
-            <ParticipationGrid voted={voters} />
+            <ParticipationGrid voted={voters} mine={mine} />
             <p className="text-[14px] leading-5 text-ink-muted">
-              Cada cuadro es una casa. Se ve quién votó, nunca qué votó. Los resultados se publican al cierre.
+              Cada cuadro es una casa, de A-1 a G-2{mine ? `; el de borde naranja es la Casa ${mine}` : ""}. Se ve quién
+              votó, nunca qué votó. Los resultados se publican al cierre.
             </p>
+            {voterList}
           </section>
         </aside>
       </div>
@@ -295,7 +334,6 @@ export default async function PollPage({ params }: PageProps<"/polls/[id]">) {
   const receipts = (receiptRows ?? []) as { receipt: string; option_position: number }[];
   const { cast, top, quorumMet, decided, winner } = pollOutcome(results, quorum);
   const lost = voters.size - cast;
-  const voterCodes = [...voters].sort(compareHouseCodes);
 
   return (
     <div className="flex flex-wrap items-start gap-10">
@@ -305,7 +343,9 @@ export default async function PollPage({ params }: PageProps<"/polls/[id]">) {
             <Chip kind={decided ? "decided" : "undecided"} />
             <span className="text-[14px] leading-5 text-ink-muted">Cerró el {formatLong(poll.closed_at!)}</span>
           </div>
-          <h1 className="font-display text-[36px] leading-[42px] font-semibold text-balance">{issue.title}</h1>
+          <h1 className="font-display text-[28px] leading-[34px] font-semibold text-balance sm:text-[36px] sm:leading-[42px]">
+            {issue.title}
+          </h1>
           <p>
             <strong className="tabular-nums">
               {cast} de {total}
@@ -315,8 +355,8 @@ export default async function PollPage({ params }: PageProps<"/polls/[id]">) {
           </p>
           {lost > 0 ? (
             <p className="text-[15px] leading-[22px] text-ink-muted">
-              {lost === 1 ? "1 casa pidió su papeleta" : `${lost} casas pidieron su papeleta`}, pero su voto no llegó: no
-              se cuenta.
+              {lost === 1 ? "1 casa pidió su papeleta" : `${lost} casas pidieron su papeleta`}, pero su voto no llegó:
+              no se cuenta.
             </p>
           ) : null}
         </div>
@@ -348,9 +388,6 @@ export default async function PollPage({ params }: PageProps<"/polls/[id]">) {
               </div>
             );
           })}
-          <p className="text-[14px] leading-5 text-ink-muted">
-            Todas las barras usan el mismo color y están en el orden en que se publicaron las opciones.
-          </p>
         </section>
 
         <section aria-labelledby="next" className="flex flex-col gap-2 border-t border-line pt-5">
@@ -365,14 +402,16 @@ export default async function PollPage({ params }: PageProps<"/polls/[id]">) {
                 : "Hubo un empate. El tema vuelve a la junta, que puede llamar a votar de nuevo."}
           </p>
         </section>
-
-        <section aria-labelledby="certificate" className="flex flex-col gap-3 rounded-md border border-line bg-surface p-5">
+        <section
+          aria-labelledby="certificate"
+          className="flex flex-col gap-3 rounded-md border border-line bg-surface p-5"
+        >
           <h2 id="certificate" className="text-[20px] leading-[26px] font-bold">
             Certificado de la votación
           </h2>
           <p>
-            Un PDF con el resultado, las casas que votaron, todos los comprobantes y las huellas. Guárdelo o compártalo: cada
-            copia fuera de la app es una prueba más de cómo cerró la votación.
+            Un PDF con el resultado, las casas que votaron, todos los comprobantes y las huellas. Guárdelo o compártalo:
+            cada copia fuera de la app es una prueba más de cómo cerró la votación.
           </p>
           {viewer.isBoard ? (
             <p className="rounded-sm bg-sky-tint px-3 py-2 font-bold text-sky-ink">
@@ -385,24 +424,20 @@ export default async function PollPage({ params }: PageProps<"/polls/[id]">) {
             fileName={certificateFileName(issue.title, poll.closed_at!)}
           />
         </section>
-      </div>
-
-      <aside className="flex min-w-0 flex-[1_1_320px] flex-col gap-6">
-        <ReceiptLookup receipts={receipts} fingerprint={poll.close_hash ?? ""} />
         <section aria-labelledby="turnout" className="flex flex-col gap-3 border-t border-line pt-5">
           <h2 id="turnout" className="text-[20px] leading-[26px] font-bold">
             Participación
           </h2>
-          <ParticipationGrid voted={voters} />
-          <p className="text-[14px] leading-5 text-ink-muted">Cada cuadro es una casa, de A-1 a G-2.</p>
-          {/* The squares are one image to a screen reader and have no tooltip on phones: the list says the same in text. */}
-          <details>
-            <summary className="flex min-h-11 cursor-pointer items-center text-[15px] font-bold text-terracotta">
-              Ver la lista de casas que votaron
-            </summary>
-            <p className="font-mono text-[15px] leading-7">{voterCodes.join(" · ")}</p>
-          </details>
+          <ParticipationGrid voted={voters} mine={mine} />
+          <p className="text-[14px] leading-5 text-ink-muted">
+            Cada cuadro es una casa, de A-1 a G-2{mine ? `; el de borde naranja es la Casa ${mine}` : ""}.
+          </p>
+          {voterList}
         </section>
+      </div>
+
+      <aside className="flex min-w-0 flex-[1_1_320px] flex-col gap-6">
+        <ReceiptLookup receipts={receipts} fingerprint={poll.close_hash ?? ""} />
       </aside>
     </div>
   );

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useEffect, useState, useTransition } from "react";
+import { useActionState, useEffect, useRef, useState, useTransition } from "react";
 import type { SimilarIssue } from "@/app/api/issues/similar/route";
 import { IMPACT_LABELS } from "@/lib/board";
 import { setEndorsement, submitReport, type ReportState } from "./actions";
@@ -19,6 +19,10 @@ export function ReportForm({ houseCode }: { houseCode: string }) {
   const [similar, setSimilar] = useState<SimilarIssue[]>([]);
   const [joinError, setJoinError] = useState("");
   const [joining, startJoin] = useTransition();
+  // The report that was just sent, until the house asks to write another one.
+  const [dismissedAt, setDismissedAt] = useState<number | undefined>();
+  const received = useRef<HTMLHeadingElement>(null);
+  const bodyRef = useRef<HTMLTextAreaElement>(null);
 
   const [state, action, pending] = useActionState<ReportState, FormData>(async (prev, formData) => {
     const result = await submitReport(prev, formData);
@@ -56,6 +60,18 @@ export function ReportForm({ houseCode }: { houseCode: string }) {
   }, [body]);
 
   const suggestions = body.trim().length >= SUGGEST_FROM ? similar : [];
+  const showReceived = Boolean(state.sentAt) && state.sentAt !== dismissedAt;
+
+  // On a phone the house is at the bottom of a long form: bring the answer to it.
+  useEffect(() => {
+    if (state.sentAt) {
+      received.current?.scrollIntoView({ block: "start" });
+      received.current?.focus();
+    }
+  }, [state.sentAt]);
+  useEffect(() => {
+    if (state.bodyError) bodyRef.current?.focus();
+  }, [state]);
 
   function toggleJoin(issue: SimilarIssue) {
     setJoinError("");
@@ -78,18 +94,34 @@ export function ReportForm({ houseCode }: { houseCode: string }) {
     <>
       {/* display: contents keeps the live regions from adding an empty gap. */}
       <div role="status" className="contents">
-        {state.sentAt ? (
-          <section className="flex flex-col gap-2 rounded-md bg-lime-tint p-5 text-olive">
-            <h2 className="text-[20px] leading-[26px] font-bold">Reporte recibido</h2>
+        {showReceived ? (
+          <section className="flex scroll-mt-4 flex-col gap-2 rounded-md bg-lime-tint p-5 text-olive">
+            <h2 ref={received} tabIndex={-1} className="text-[20px] leading-[26px] font-bold">
+              Reporte recibido
+            </h2>
             <p>{state.message}</p>
-            <Link href="/" className="inline-flex min-h-11 items-center self-start font-bold text-olive hover:text-olive">
-              Volver al ranking
-            </Link>
+            <div className="flex flex-wrap gap-x-6">
+              <Link href="/" className="inline-flex min-h-11 items-center font-bold text-olive hover:text-olive">
+                Volver al ranking
+              </Link>
+              <button
+                type="button"
+                onClick={() => setDismissedAt(state.sentAt)}
+                className="inline-flex min-h-11 items-center font-bold text-olive"
+              >
+                Reportar otro problema
+              </button>
+            </div>
           </section>
         ) : null}
       </div>
 
-      <form action={action} className="flex flex-col gap-6 rounded-md border border-line bg-surface p-5" noValidate>
+      <form
+        action={action}
+        hidden={showReceived}
+        className="flex flex-col gap-6 rounded-md border border-line bg-surface p-5"
+        noValidate
+      >
         <input type="hidden" name="joinedIssueId" value={joinedIssueId} />
 
         <div className="flex flex-col gap-2">
@@ -97,6 +129,7 @@ export function ReportForm({ houseCode }: { houseCode: string }) {
             ¿Qué problema ve?
           </label>
           <textarea
+            ref={bodyRef}
             id="body"
             name="body"
             rows={4}
@@ -105,17 +138,26 @@ export function ReportForm({ houseCode }: { houseCode: string }) {
             value={body}
             onChange={(event) => setBody(event.target.value)}
             aria-invalid={Boolean(state.bodyError)}
-            aria-describedby={state.bodyError ? "body-error" : undefined}
-            className="resize-y rounded-sm border border-line-strong bg-sunken p-3"
+            aria-describedby={state.bodyError ? "body-error body-help" : "body-help"}
+            className="resize-y rounded-sm border border-line-strong bg-sunken p-3 aria-invalid:border-2 aria-invalid:border-danger"
           />
+          <p id="body-help" className="text-[14px] leading-5 text-ink-muted">
+            Al menos 10 letras: qué pasa, dónde y desde cuándo. Sin nombres ni números de otras casas: si los escribe,
+            la plataforma los quita.
+          </p>
           {state.bodyError ? (
-            <p id="body-error" className="text-[15px] leading-[22px] text-danger">
+            <p id="body-error" role="alert" className="text-[15px] leading-[22px] text-danger">
               {state.bodyError}
             </p>
           ) : null}
         </div>
 
-        <div aria-live="polite" className="contents">
+        <p aria-live="polite" className="sr-only">
+          {suggestions.length
+            ? `Hay ${suggestions.length === 1 ? "1 problema parecido" : `${suggestions.length} problemas parecidos`} debajo.`
+            : ""}
+        </p>
+        <div className="contents">
           {suggestions.length > 0 ? (
             <div className="flex flex-col gap-3 rounded-md bg-sky-tint p-4">
               <p className="font-bold text-sky-ink">Otras casas ya reportaron algo parecido</p>
@@ -124,7 +166,7 @@ export function ReportForm({ houseCode }: { houseCode: string }) {
                   <li key={issue.id} className="flex flex-wrap items-center gap-3 rounded-sm bg-surface p-3">
                     <div className="min-w-0 flex-[1_1_240px]">
                       <p className="font-bold">{issue.title}</p>
-                      <p className="font-mono text-[15px] leading-5 text-ink-muted">
+                      <p className="text-[15px] leading-5 text-ink-muted tabular-nums">
                         {issue.houses} {issue.houses === 1 ? "casa" : "casas"}
                       </p>
                     </div>
@@ -134,7 +176,9 @@ export function ReportForm({ houseCode }: { houseCode: string }) {
                       disabled={joining}
                       aria-pressed={issue.joined}
                       className={`min-h-12 rounded-md border-2 px-5 text-[15px] font-bold disabled:opacity-60 ${
-                        issue.joined ? "border-olive bg-lime-tint text-olive" : "border-terracotta bg-surface text-terracotta"
+                        issue.joined
+                          ? "border-olive bg-lime-tint text-olive"
+                          : "border-terracotta bg-surface text-terracotta"
                       }`}
                     >
                       {issue.joined ? "Se sumó su casa" : "A mí también"}
@@ -149,7 +193,7 @@ export function ReportForm({ houseCode }: { houseCode: string }) {
               ) : null}
               <p className="text-[14px] leading-5 text-sky-ink">
                 {joinedIssueId
-                  ? "Su casa ya cuenta en ese problema. Si además envía el reporte, se agrega a ese problema."
+                  ? "Listo: su casa ya cuenta en ese problema. No necesita enviar nada más; si quiere, envíe también su descripción."
                   : "Si se suma, su casa cuenta en ese problema y lo sube en el ranking. Si es otra cosa, siga escribiendo."}
               </p>
             </div>
@@ -178,7 +222,9 @@ export function ReportForm({ houseCode }: { houseCode: string }) {
               <label
                 key={level.id}
                 className={`flex min-h-12 flex-[1_1_160px] cursor-pointer items-center gap-2.5 rounded-md px-3.5 py-2.5 ${
-                  impact === level.id ? "border-2 border-terracotta bg-orange-tint" : "border border-line-strong bg-surface"
+                  impact === level.id
+                    ? "border-2 border-terracotta bg-orange-tint"
+                    : "border border-line-strong bg-surface"
                 }`}
               >
                 <input
@@ -207,9 +253,11 @@ export function ReportForm({ houseCode }: { houseCode: string }) {
             disabled={pending}
             className="min-h-12 rounded-md bg-terracotta px-6 text-[15px] font-bold text-surface hover:bg-terracotta-strong disabled:bg-sunken disabled:text-ink-muted"
           >
-            {pending ? "Enviando…" : "Enviar reporte"}
+            {pending ? "Enviando…" : joinedIssueId ? "Enviar también mi descripción" : "Enviar reporte"}
           </button>
-          <span className="text-[14px] leading-5 text-ink-muted">Se enviará como reporte de la Casa {houseCode}.</span>
+          <span className="text-[14px] leading-5 text-ink-muted">
+            Se enviará como reporte de la <span className="whitespace-nowrap">Casa {houseCode}</span>.
+          </span>
         </div>
       </form>
     </>

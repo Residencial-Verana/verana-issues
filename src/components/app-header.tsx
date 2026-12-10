@@ -7,7 +7,7 @@ export function AppHeader({ viewer }: { viewer: Viewer }) {
   const items: NavItem[] = viewer.house
     ? [
         { href: "/", label: "Inicio" },
-        { href: "/report", label: "Reportar" },
+        { href: "/report", label: "Reportar", prefetch: true },
         { href: "/polls", label: "Votaciones" },
         ...(viewer.isBoard ? [{ href: "/board", label: "Junta" }] : []),
       ]
@@ -24,12 +24,16 @@ export function AppHeader({ viewer }: { viewer: Viewer }) {
           >
             VERANA
           </Link>
-          {viewer.house ? <HouseTag code={viewer.house.code} /> : <span className="text-[14px] text-ink-muted">Administración</span>}
+          {viewer.house ? (
+            <HouseTag code={viewer.house.code} />
+          ) : (
+            <span className="text-[14px] text-ink-muted">Administración</span>
+          )}
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <NavLinks items={items} />
-          <form action="/sign-out" method="post">
-            <button type="submit" className="min-h-12 px-2 text-[15px] font-bold text-ink-muted hover:text-ink">
+          <form action="/sign-out" method="post" className="ml-1 border-l border-line pl-3">
+            <button type="submit" className="min-h-12 px-2 text-[14px] font-bold text-ink-muted hover:text-ink">
               Salir
             </button>
           </form>

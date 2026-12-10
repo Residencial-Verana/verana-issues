@@ -1,4 +1,7 @@
-import { PDFDocument, rgb, StandardFonts, type PDFFont, type PDFPage } from "pdf-lib";
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
+import fontkit from "@pdf-lib/fontkit";
+import { PDFDocument, rgb, type PDFFont, type PDFPage } from "pdf-lib";
 import QRCode from "qrcode";
 import { formatLong } from "./dates";
 import { optionLetter, pollOutcome, type ResultRow } from "./outcome";
@@ -29,9 +32,19 @@ const MUTED = rgb(0.42, 0.4, 0.4);
 const LINE = rgb(0.86, 0.84, 0.81);
 const SUNKEN = rgb(0.93, 0.92, 0.9);
 
-// The standard PDF fonts cover Spanish (WinAnsi) but not the thin spaces Intl puts in times.
-const clean = (text: string) => text.replace(/[   ​]/g, " ");
-const group = (hex: string) => hex.toUpperCase().match(/.{1,4}/g)?.join(" ") ?? "";
+// The app's own fonts, embedded so the certificate looks the same in every PDF reader.
+// Read from @fontsource; next.config.ts adds them to the certificate route's server bundle.
+const FONT_DIR = join(process.cwd(), "node_modules/@fontsource");
+const fontFile = (family: "next" | "mono", weight: 400 | 700) =>
+  join(FONT_DIR, `atkinson-hyperlegible-${family}/files/atkinson-hyperlegible-${family}-latin-${weight}-normal.woff`);
+
+// The fonts' Latin subset has no thin or narrow spaces, which Intl puts in times.
+const clean = (text: string) => text.replace(/[\u2009\u202f\u00a0\u200b]/g, " ");
+const group = (hex: string) =>
+  hex
+    .toUpperCase()
+    .match(/.{1,4}/g)
+    ?.join(" ") ?? "";
 
 /** The PDF a house shares after a poll closes: result, every receipt, and the hashes that pin them. */
 export async function buildCertificate(d: CertificateData): Promise<Uint8Array> {
@@ -40,10 +53,18 @@ export async function buildCertificate(d: CertificateData): Promise<Uint8Array> 
   pdf.setAuthor("Residencial Verana");
   pdf.setCreator("Verana");
   pdf.setCreationDate(d.generatedAt);
-  const sans = await pdf.embedFont(StandardFonts.Helvetica);
-  const bold = await pdf.embedFont(StandardFonts.HelveticaBold);
-  const mono = await pdf.embedFont(StandardFonts.Courier);
-  const monoBold = await pdf.embedFont(StandardFonts.CourierBold);
+  pdf.registerFontkit(fontkit);
+  // Subset: only the glyphs used go in the file.
+  const [sans, bold, mono, monoBold] = await Promise.all(
+    (
+      [
+        ["next", 400],
+        ["next", 700],
+        ["mono", 400],
+        ["mono", 700],
+      ] as const
+    ).map(async ([family, weight]) => pdf.embedFont(await readFile(fontFile(family, weight)), { subset: true })),
+  );
 
   let page!: PDFPage;
   let y = 0;
@@ -79,7 +100,10 @@ export async function buildCertificate(d: CertificateData): Promise<Uint8Array> 
   }
 
   type TextOptions = { font?: PDFFont; size?: number; color?: typeof INK; gap?: number; x?: number; max?: number };
-  function write(text: string, { font = sans, size = 10.5, color = INK, gap = 4, x = MARGIN, max = WIDTH }: TextOptions = {}) {
+  function write(
+    text: string,
+    { font = sans, size = 10.5, color = INK, gap = 4, x = MARGIN, max = WIDTH }: TextOptions = {},
+  ) {
     for (const line of wrap(text, font, size, max)) {
       ensure(size * 1.4);
       page.drawText(line, { x, y: y - size, size, font, color });
@@ -140,14 +164,22 @@ export async function buildCertificate(d: CertificateData): Promise<Uint8Array> 
   );
   if (d.tookBallot > outcome.cast) {
     const lost = d.tookBallot - outcome.cast;
-    fact("Votos que no llegaron", `${lost} ${lost === 1 ? "casa pidió su papeleta" : "casas pidieron su papeleta"}, pero su voto no llegó: no se cuenta.`);
+    fact(
+      "Votos que no llegaron",
+      `${lost} ${lost === 1 ? "casa pidió su papeleta" : "casas pidieron su papeleta"}, pero su voto no llegó: no se cuenta.`,
+    );
   }
 
   // ---- Hashes
   heading("Huellas");
   fact("Huella del cierre (SHA-256 de todos los comprobantes)", group(d.closeHash), monoBold);
   if (d.keyFingerprint) fact("Llave de las papeletas", group(d.keyFingerprint), mono);
-  if (d.log) fact(`Registro público, entrada #${d.log.id} (la más reciente al generar este certificado)`, group(d.log.hash), mono);
+  if (d.log)
+    fact(
+      `Registro público, entrada #${d.log.id} (la más reciente al generar este certificado)`,
+      group(d.log.hash),
+      mono,
+    );
 
   // ---- How to check, with a QR to the results page
   heading("Cómo comprobarlo");
@@ -157,7 +189,9 @@ export async function buildCertificate(d: CertificateData): Promise<Uint8Array> 
   const qr = await pdf.embedPng(await QRCode.toBuffer(d.url, { margin: 1, width: 360, errorCorrectionLevel: "M" }));
   page.drawImage(qr, { x: MARGIN + WIDTH - qrSize, y: top - qrSize, width: qrSize, height: qrSize });
   const textMax = WIDTH - qrSize - 18;
-  write("1. Escanee el código o abra el enlace del pie de página y toque «Comprobar la huella aquí».", { max: textMax });
+  write("1. Escanee el código o abra el enlace del pie de página y toque «Comprobar la huella aquí».", {
+    max: textMax,
+  });
   write(
     "2. O recalcule la huella: SHA-256 del texto «COMPROBANTE:número de opción» de cada voto (A = 1, B = 2…), en el orden de la lista de abajo y separados por comas. Debe dar la huella del cierre.",
     { max: textMax },
@@ -195,7 +229,13 @@ export async function buildCertificate(d: CertificateData): Promise<Uint8Array> 
     const footer = clean(`Generado el ${formatLong(d.generatedAt)} · ${d.url}`);
     p.drawText(footer, { x: MARGIN, y: MARGIN - 16, size: 7.5, font: sans, color: MUTED, maxWidth: WIDTH - 70 });
     const number = `Página ${i + 1} de ${pages.length}`;
-    p.drawText(number, { x: MARGIN + WIDTH - sans.widthOfTextAtSize(number, 7.5), y: MARGIN - 16, size: 7.5, font: sans, color: MUTED });
+    p.drawText(number, {
+      x: MARGIN + WIDTH - sans.widthOfTextAtSize(number, 7.5),
+      y: MARGIN - 16,
+      size: 7.5,
+      font: sans,
+      color: MUTED,
+    });
   });
 
   return pdf.save();

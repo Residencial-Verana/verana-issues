@@ -75,7 +75,7 @@ export function RankingList({ issues, isBoard }: { issues: RankedIssue[]; isBoar
                     {expanded ? "Ocultar detalle" : "Ver detalle"}
                   </button>
                 ) : null}
-                <span className="ml-auto font-mono text-[15px] leading-5 font-bold">
+                <span className="ml-auto text-[15px] leading-5 font-bold whitespace-nowrap tabular-nums">
                   {issue.houses} casas · {issue.pct}&nbsp;%
                 </span>
               </div>

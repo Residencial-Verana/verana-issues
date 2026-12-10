@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { requireStaff } from "@/lib/auth";
-import { TOTAL_HOUSES, compareHouseCodes } from "@/lib/houses";
+import { compareHouseCodes } from "@/lib/houses";
 import { createClient } from "@/lib/supabase/server";
 import { RosterTable, type RosterHouse } from "./roster-table";
+import { RosterIntro } from "../intros";
 
 export const metadata: Metadata = { title: "Padrón" };
 
@@ -32,12 +32,7 @@ export default async function RosterPage() {
   return (
     <div className="flex flex-col gap-6">
       <div className="print:hidden">
-        <h1 className="font-display text-[36px] leading-[42px] font-semibold">Padrón</h1>
-        <p className="mt-2 max-w-[640px] text-ink-muted">
-          Las {TOTAL_HOUSES} casas con voto. Entregue a cada casa su tarjeta con código y anote quién vota: el propietario o su
-          inquilino. Marque también qué casas forman la junta. Cada cambio queda en el{" "}
-          <Link href="/log">registro público</Link>.
-        </p>
+        <RosterIntro />
         <p className="mt-3 font-bold">
           <span className="tabular-nums">
             {withCode} de {rows.length}

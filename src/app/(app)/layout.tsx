@@ -19,9 +19,14 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
           <Link href="/log" className="-my-3 inline-flex min-h-11 items-center font-bold">
             Registro público
           </Link>
+          <a
+            href="https://github.com/Residencial-Verana/verana-issues"
+            className="-my-3 inline-flex min-h-11 items-center font-bold"
+          >
+            Código abierto
+          </a>
           <span>
-            Código abierto · versión{" "}
-            <span className="font-mono">{(process.env.VERCEL_GIT_COMMIT_SHA ?? "local").slice(0, 7)}</span>
+            Versión <span className="font-mono">{(process.env.VERCEL_GIT_COMMIT_SHA ?? "local").slice(0, 7)}</span>
           </span>
         </div>
       </footer>

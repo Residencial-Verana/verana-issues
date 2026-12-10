@@ -4,6 +4,7 @@ import { requireViewer } from "@/lib/auth";
 import { advancePolls, listPolls } from "@/lib/polls";
 import { createClient } from "@/lib/supabase/server";
 import { ClosedPollItem, LivePollCard } from "./poll-card";
+import { PollsIntro } from "../intros";
 
 export const metadata: Metadata = { title: "Votaciones" };
 
@@ -16,10 +17,7 @@ export default async function PollsPage() {
   return (
     <div className="flex max-w-[760px] flex-col gap-8">
       <LiveRefresh topic="polls" />
-      <div>
-        <h1 className="font-display text-[36px] leading-[42px] font-semibold">Votaciones</h1>
-        <p className="mt-2 text-ink-muted">Una casa, un voto. El voto es secreto y la junta ejecuta lo que gane.</p>
-      </div>
+      <PollsIntro />
 
       <section aria-labelledby="live" className="flex flex-col gap-3">
         <h2 id="live" className="text-[20px] leading-[26px] font-bold">

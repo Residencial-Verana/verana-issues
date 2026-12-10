@@ -1,4 +1,5 @@
 import type { IssueStatus } from "@/components/status-chip";
+import { describeEvent } from "./audit";
 
 export const IMPACT_LABELS = {
   bother: "Me incomoda",
@@ -34,10 +35,7 @@ export const STATUS_WORDS: Record<string, string> = {
 };
 
 /** One audit log row about an issue, in words, from that issue's point of view. */
-export function describeLogEntry(
-  entry: { action: string; details: Record<string, unknown> },
-  issueId: string,
-): string {
+export function describeLogEntry(entry: { action: string; details: Record<string, unknown> }, issueId: string): string {
   const d = entry.details;
   const reports = Number(d.reports ?? 0);
   const reportWord = reports === 1 ? "1 reporte" : `${reports} reportes`;
@@ -45,11 +43,13 @@ export function describeLogEntry(
     case "issue.created":
       return "Se creó este problema.";
     case "issue.status_changed":
-      return `Pasó de ${STATUS_WORDS[String(d.from)] ?? d.from} a ${STATUS_WORDS[String(d.to)] ?? d.to}.`;
+      return `Pasó a «${STATUS_WORDS[String(d.to)] ?? d.to}» (antes: «${STATUS_WORDS[String(d.from)] ?? d.from}»).`;
     case "issue.renamed":
       return `Cambió el título. Antes: «${d.from}».`;
     case "issue.merged":
-      return d.issue_id === issueId ? `Se unió «${d.from}» con este problema (${reportWord}).` : `Se unió con «${d.issue}».`;
+      return d.issue_id === issueId
+        ? `Se unió «${d.from}» con este problema (${reportWord}).`
+        : `Se unió con «${d.issue}».`;
     case "reports.moved":
       return d.issue_id === issueId
         ? `${reports === 1 ? "Llegó" : "Llegaron"} ${reportWord} de otro grupo.`
@@ -57,8 +57,11 @@ export function describeLogEntry(
     case "poll.edited":
       return `Se ajustaron las opciones durante los comentarios: ${(d.options as string[] | undefined)?.join(" · ") ?? ""}.`;
     case "poll.closed":
-      return `Cerró la votación. Huella: ${String(d.fingerprint ?? "").slice(0, 16).toUpperCase()}…`;
+      return `Cerró la votación. Huella: ${String(d.fingerprint ?? "")
+        .slice(0, 16)
+        .toUpperCase()}…`;
     default:
-      return entry.action;
+      // Poll and other events read the same as in the public log.
+      return describeEvent(entry.action, d);
   }
 }

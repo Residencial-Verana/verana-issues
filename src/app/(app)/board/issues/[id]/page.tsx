@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { z } from "zod";
 import { ActionForm, SubmitButton } from "@/components/action-form";
+import { ConfirmSubmit } from "@/components/confirm";
 import { StatusChip, type IssueStatus } from "@/components/status-chip";
 import { describeLogEntry, REGROUPABLE, shownStatus } from "@/lib/board";
 import { formatWhen } from "@/lib/dates";
@@ -33,7 +34,25 @@ type Issue = {
 
 const disclosure = "group rounded-md border border-line-strong bg-surface [&_summary::-webkit-details-marker]:hidden";
 const disclosureSummary =
-  "flex min-h-12 cursor-pointer list-none items-center justify-center px-5 text-[15px] font-bold";
+  "flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 px-4 text-[15px] font-bold";
+
+/** A disclosure reads as a section that opens, not as a button that acts. */
+function Chevron() {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 20 20"
+      className="size-5 flex-none text-ink-muted transition-transform group-open:rotate-180"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="m5 8 5 5 5-5" />
+    </svg>
+  );
+}
 
 export default async function BoardIssuePage({ params }: PageProps<"/board/issues/[id]">) {
   const { id } = await params;
@@ -102,10 +121,14 @@ export default async function BoardIssuePage({ params }: PageProps<"/board/issue
               </span>
             ) : null}
             {issue.in_tension ? (
-              <span className="text-[14px] leading-5 text-sky-ink">Hay posturas opuestas</span>
+              <span className="rounded-sm bg-sky-tint px-2.5 py-1 text-[14px] leading-5 text-sky-ink">
+                <strong>Hay posturas opuestas:</strong> incluya una opción para cada postura.
+              </span>
             ) : null}
           </div>
-          <h1 className="font-display text-[36px] leading-[42px] font-semibold text-balance">{issue.title}</h1>
+          <h1 className="font-display text-[28px] leading-[34px] sm:text-[36px] sm:leading-[42px] font-semibold text-balance">
+            {issue.title}
+          </h1>
         </div>
 
         <Suspense
@@ -125,7 +148,7 @@ export default async function BoardIssuePage({ params }: PageProps<"/board/issue
             </h2>
             <span className="text-[14px] leading-5 text-ink-muted">
               {reports.length} · más recientes primero
-              {houses > reports.length ? ` · las demás casas se sumaron con "A mí también"` : ""}
+              {houses > reports.length ? " · las demás casas se sumaron con «A mí también»" : ""}
             </span>
           </div>
           {reports.map((report) => (
@@ -191,7 +214,10 @@ export default async function BoardIssuePage({ params }: PageProps<"/board/issue
 
           {regroupable && destinations.length > 0 ? (
             <details className={disclosure}>
-              <summary className={disclosureSummary}>Unir con otro problema</summary>
+              <summary className={disclosureSummary}>
+                Unir con otro problema
+                <Chevron />
+              </summary>
               <ActionForm action={mergeIssue} className="flex flex-col gap-3 border-t border-line p-4">
                 <input type="hidden" name="from" value={id} />
                 <label htmlFor="merge-into" className="text-[15px] leading-5 font-bold">
@@ -217,7 +243,23 @@ export default async function BoardIssuePage({ params }: PageProps<"/board/issue
                   Los reportes y las casas de este problema pasan al que elija, y este problema deja de existir.
                 </p>
                 <div>
-                  <SubmitButton pendingLabel="Uniendo…">Unir</SubmitButton>
+                  <ConfirmSubmit
+                    danger
+                    pendingLabel="Uniendo…"
+                    confirm={{
+                      title: `¿Unir «${issue.title}» con el problema que eligió?`,
+                      body: (
+                        <p>
+                          Sus reportes y sus casas pasan a ese problema, y este deja de existir. No se puede deshacer y
+                          queda en el registro público.
+                        </p>
+                      ),
+                      confirmLabel: "Unir",
+                      danger: true,
+                    }}
+                  >
+                    Unir
+                  </ConfirmSubmit>
                 </div>
               </ActionForm>
             </details>
@@ -225,10 +267,16 @@ export default async function BoardIssuePage({ params }: PageProps<"/board/issue
 
           {regroupable ? (
             <details className={disclosure}>
-              <summary className={disclosureSummary}>Separar reportes</summary>
+              <summary className={disclosureSummary}>
+                Separar reportes
+                <Chevron />
+              </summary>
               <div className="flex flex-col gap-3 border-t border-line p-4">
                 <p className="text-[14px] leading-5 text-ink-muted">
                   Marque en la lista los reportes que hablan de otra cosa y elija a dónde van.
+                  {reports.length === 1
+                    ? " Este problema tiene un solo reporte: si lo mueve, el problema deja de existir."
+                    : ""}
                 </p>
                 <MoveReportsForm
                   id="split-form"
@@ -247,7 +295,7 @@ export default async function BoardIssuePage({ params }: PageProps<"/board/issue
 
         <section aria-labelledby="log" className="flex flex-col gap-3 border-t border-line pt-5">
           <h2 id="log" className="text-[20px] leading-[26px] font-bold">
-            Registro
+            Historial de este problema
           </h2>
           {(log as LogEntry[] | null)?.length ? (
             <ol className="flex flex-col gap-3">

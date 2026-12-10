@@ -8,6 +8,7 @@ import { joinedCode } from "@/lib/board";
 import { formatLong, formatWhen, pollSchedule } from "@/lib/dates";
 import { createClient } from "@/lib/supabase/server";
 import { PollForm } from "./poll-form";
+import { PageTitle } from "../../../../intros";
 
 export const metadata: Metadata = { title: "Junta: preparar votación" };
 
@@ -38,12 +39,22 @@ export default async function PollSetupPage({ params }: PageProps<"/board/issues
     return (
       <div className="flex max-w-[640px] flex-col gap-3">
         {back}
-        <h1 className="font-display text-[36px] leading-[42px] font-semibold">Preparar la votación</h1>
-        <p>
-          {issue.status === "reported" || issue.status === "ranked"
-            ? "Primero seleccione el problema para resolverlo. Después podrá preparar las opciones."
-            : "La votación de este problema ya cerró. Sus resultados están en Votaciones."}
-        </p>
+        <PageTitle>Preparar la votación</PageTitle>
+        {issue.status === "reported" || issue.status === "ranked" ? (
+          <>
+            <p>Primero seleccione el problema para resolverlo. Después podrá preparar las opciones.</p>
+            <Link
+              href={`/board/issues/${id}`}
+              className="inline-flex min-h-12 items-center self-start rounded-md border-2 border-terracotta px-5 text-[15px] font-bold no-underline"
+            >
+              Ir a seleccionarlo
+            </Link>
+          </>
+        ) : (
+          <p>
+            La votación de este problema ya cerró. Sus resultados están en <Link href="/polls">Votaciones</Link>.
+          </p>
+        )}
       </div>
     );
   }
@@ -51,7 +62,11 @@ export default async function PollSetupPage({ params }: PageProps<"/board/issues
   const [digest, { data: commentRows }] = await Promise.all([
     getDigest(issue),
     poll && poll.status !== "draft"
-      ? supabase.from("poll_comments").select("id, body, created_at, houses(code)").eq("poll_id", poll.id).order("created_at")
+      ? supabase
+          .from("poll_comments")
+          .select("id, body, created_at, houses(code)")
+          .eq("poll_id", poll.id)
+          .order("created_at")
       : Promise.resolve({ data: [] }),
   ]);
   const comments = commentRows ?? [];
@@ -60,7 +75,9 @@ export default async function PollSetupPage({ params }: PageProps<"/board/issues
     .map(({ title, detail }) => ({ title, detail }));
   const { commentsClose, votingClose } = pollSchedule(new Date());
   const published =
-    poll && poll.status !== "draft" ? { commentsClose: poll.comments_close_at as string, votingClose: poll.closes_at as string } : null;
+    poll && poll.status !== "draft"
+      ? { commentsClose: poll.comments_close_at as string, votingClose: poll.closes_at as string }
+      : null;
 
   return (
     <PollForm
@@ -84,9 +101,7 @@ export default async function PollSetupPage({ params }: PageProps<"/board/issues
               <h2 id="comments-title" className="text-[20px] leading-[26px] font-bold">
                 Comentarios de las casas
               </h2>
-              <span className="text-[14px] leading-5 text-ink-muted">
-                {comments.length} · solo la junta los ve
-              </span>
+              <span className="text-[14px] leading-5 text-ink-muted">{comments.length} · solo la junta los ve</span>
             </div>
             {comments.length ? (
               comments.map((comment) => (

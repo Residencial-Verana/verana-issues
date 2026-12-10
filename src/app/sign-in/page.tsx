@@ -25,22 +25,30 @@ export default async function SignInPage({ searchParams }: PageProps<"/sign-in">
           </p>
         </div>
 
-        <section className="rounded-md border border-line bg-surface p-5">{staff ? <StaffForm /> : <HouseCodeForm placeholder={placeholderAccessCode()} />}</section>
+        <section className="rounded-md border border-line bg-surface p-5">
+          {staff ? <StaffForm /> : <HouseCodeForm placeholder={placeholderAccessCode()} />}
+        </section>
 
-        <p className="text-[14px] leading-5 text-ink-muted">
-          {staff ? (
+        {staff ? (
+          <p className="text-[14px] leading-5 text-ink-muted">
             <Link href="/sign-in" className="inline-flex min-h-11 items-center font-bold">
               Entrar con el código de una casa
             </Link>
-          ) : (
-            <>
-              ¿No tiene código o lo perdió? Pídalo en administración; el código anterior deja de funcionar.{" "}
-              <Link href="/sign-in?staff=1" className="inline-flex min-h-11 items-center font-bold">
-                Entrada de administración
+          </p>
+        ) : (
+          <div className="flex flex-col gap-4 text-[15px] leading-[22px]">
+            <p>
+              <strong>¿No tiene código o lo perdió?</strong> Pida uno nuevo en la oficina de administración. Al
+              recibirlo, el anterior deja de servir.
+            </p>
+            <p className="flex flex-col border-t border-line pt-4 text-[14px] leading-5 text-ink-muted">
+              ¿Trabaja en administración?
+              <Link href="/sign-in?staff=1" className="inline-flex min-h-11 items-center self-start font-bold">
+                Entre con su correo
               </Link>
-            </>
-          )}
-        </p>
+            </p>
+          </div>
+        )}
       </main>
     </div>
   );

@@ -1,9 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { startTransition, useActionState, useState, type FormEvent, type ReactNode } from "react";
+import { startTransition, useActionState, useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { useConfirm } from "@/components/confirm";
 import { loadedWords } from "@/lib/neutrality";
 import { savePoll, type PollState } from "../../../actions";
+import { PollSetupIntro } from "../../../../intros";
 
 type Option = { key: number; title: string; detail: string };
 
@@ -46,12 +48,22 @@ export function PollForm({
   const locked = stage === "locked";
   const [question, setQuestion] = useState(initialQuestion);
   const [options, setOptions] = useState<Option[]>(() => {
-    const start = initialOptions.length ? initialOptions : [{ title: "", detail: "" }, { title: "", detail: "" }];
+    const start = initialOptions.length
+      ? initialOptions
+      : [
+          { title: "", detail: "" },
+          { title: "", detail: "" },
+        ];
     return start.map((option, key) => ({ key, ...option }));
   });
   const [nextKey, setNextKey] = useState(10);
   const [checks, setChecks] = useState<string[]>([]);
   const [state, action, pending] = useActionState<PollState, FormData>(savePoll, {});
+  const [confirmDialog, ask] = useConfirm();
+  // What was last saved, to warn before leaving with unsaved changes.
+  const [saved, setSaved] = useState(() => JSON.stringify([initialQuestion, initialOptions]));
+  const current = JSON.stringify([question, options.map(({ title, detail }) => ({ title, detail }))]);
+  const dirty = !locked && current !== saved;
 
   const used = new Set(options.map((o) => o.title.trim().toLowerCase()));
   const pool = suggestions.filter((s) => !used.has(s.text.trim().toLowerCase()));
@@ -59,18 +71,63 @@ export function PollForm({
   const loadedByOption = options.map((o) => loadedWords(`${o.title}\n${o.detail}`));
   const loadedInQuestion = loadedWords(question);
   const flagged = loadedByOption.flatMap((words, i) => (words.length ? [LETTERS[i]] : []));
-  const canPublish =
-    !locked &&
-    filled.length >= 2 &&
-    CHECKS.every((check) => checks.includes(check.id)) &&
-    flagged.length === 0 &&
-    !loadedInQuestion.length;
+  const unticked = CHECKS.filter((check) => !checks.includes(check.id)).length;
+  // Named one by one: a disabled button cannot say why, and a screen reader never reaches it.
+  const missing = [
+    question.trim() ? "" : "escribir la pregunta",
+    filled.length >= 2 ? "" : filled.length === 1 ? "1 opción más" : "2 opciones",
+    flagged.length || loadedInQuestion.length ? "corregir la revisión de neutralidad" : "",
+    unticked ? `${unticked === 1 ? "1 casilla" : `${unticked} casillas`} de la lista` : "",
+  ].filter(Boolean);
+  const canPublish = !locked && missing.length === 0;
+
+  // When a save succeeds, what was sent becomes the saved version (adjusted during render, not in an effect).
+  const [submitted, setSubmitted] = useState(saved);
+  const [answered, setAnswered] = useState(state);
+  if (state !== answered) {
+    setAnswered(state);
+    if (state.message) setSaved(submitted);
+  }
+
+  useEffect(() => {
+    if (!dirty) return;
+    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [dirty]);
 
   // Not a form action: React resets a form after its action runs, which would
   // untick the checklist on screen while the state still counts it as ticked.
-  function submit(event: FormEvent<HTMLFormElement>) {
+  async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const formData = new FormData(event.currentTarget, (event.nativeEvent as SubmitEvent).submitter);
+    // Publishing reaches all 82 houses and cannot be withdrawn: show exactly what goes out.
+    if (formData.get("intent") === "publish") {
+      const ok = await ask({
+        title: "¿Publicar para comentarios?",
+        body: (
+          <>
+            <p className="font-bold">{question}</p>
+            <ol className="flex flex-col gap-1">
+              {filled.map((option, i) => (
+                <li key={option.key}>
+                  <span className="font-mono font-bold">{LETTERS[i]}</span> {option.title}
+                </li>
+              ))}
+            </ol>
+            <p className="text-[15px] leading-[22px] text-ink-muted">
+              Las casas comentan hasta el {schedule.commentsClose} y votan hasta el {schedule.votingClose}; quórum:{" "}
+              {quorum} casas. Después de publicar no se puede retirar; solo ajustar las opciones hasta que abra la
+              votación.
+            </p>
+          </>
+        ),
+        confirmLabel: "Publicar",
+        cancelLabel: "Volver a editar",
+      });
+      if (!ok) return;
+    }
+    setSubmitted(current);
     startTransition(() => action(formData));
   }
 
@@ -90,11 +147,7 @@ export function PollForm({
       <div className="flex min-w-0 flex-[999_1_560px] flex-col gap-6">
         <div className="flex flex-col gap-2">
           {back}
-          <h1 className="font-display text-[36px] leading-[42px] font-semibold">Preparar la votación</h1>
-          <p className="text-ink-muted">
-            Pocas opciones, distintas entre sí y que se puedan ejecutar. Las casas las comentan 2 días; luego quedan fijas
-            y se votan 3 días.
-          </p>
+          <PollSetupIntro />
         </div>
 
         <ol aria-label="Etapas" className="flex flex-wrap gap-2">
@@ -118,9 +171,12 @@ export function PollForm({
           {locked ? (
             <section className="flex flex-col gap-2 rounded-md bg-orange-tint p-5 text-terracotta">
               <h2 className="text-[20px] leading-[26px] font-bold">La votación está abierta</h2>
-              <p>Las opciones quedaron fijas. Se vota hasta el {schedule.votingClose}.</p>
+              <p>Las opciones quedaron fijas. Se vota hasta el {schedule.votingClose.replace(/\.?$/, ".")}</p>
               {pollId ? (
-                <Link href={`/polls/${pollId}`} className="inline-flex min-h-11 items-center self-start font-bold text-terracotta">
+                <Link
+                  href={`/polls/${pollId}`}
+                  className="inline-flex min-h-11 items-center self-start font-bold text-terracotta"
+                >
                   Ver la votación
                 </Link>
               ) : null}
@@ -129,12 +185,16 @@ export function PollForm({
             <section className="flex flex-col gap-2 rounded-md bg-lime-tint p-5 text-olive">
               <h2 className="text-[20px] leading-[26px] font-bold">Publicado para comentarios</h2>
               <p>
-                Las casas pueden comentar hasta el {schedule.commentsClose}, y a esa hora las opciones quedan fijas y abre
-                la votación. Hasta entonces puede ajustarlas: cada cambio queda en el <Link href="/log">registro público</Link>.
+                Las casas pueden comentar hasta el {schedule.commentsClose}, y a esa hora las opciones quedan fijas y
+                abre la votación. Hasta entonces puede ajustarlas: cada cambio queda en el{" "}
+                <Link href="/log">registro público</Link>.
               </p>
               {state.message ? <p className="font-bold">{state.message}</p> : null}
               {pollId ? (
-                <Link href={`/polls/${pollId}`} className="inline-flex min-h-11 items-center self-start font-bold text-olive">
+                <Link
+                  href={`/polls/${pollId}`}
+                  className="inline-flex min-h-11 items-center self-start font-bold text-olive"
+                >
                   Ver como lo ve una casa
                 </Link>
               ) : null}
@@ -152,15 +212,17 @@ export function PollForm({
               <label htmlFor="question" className="text-[15px] leading-5 font-bold">
                 Pregunta
               </label>
-              <input
+              {/* A textarea, so the whole question can be proofread on a phone. */}
+              <textarea
                 id="question"
                 name="question"
                 required
+                rows={2}
                 maxLength={200}
                 value={question}
-                onChange={(event) => setQuestion(event.target.value)}
+                onChange={(event) => setQuestion(event.target.value.replace(/\n/g, " "))}
                 placeholder="¿Qué regla aplicamos a…?"
-                className={`min-h-12 ${input}`}
+                className={`min-h-12 resize-none py-2.5 [field-sizing:content] ${input}`}
               />
             </div>
 
@@ -169,7 +231,10 @@ export function PollForm({
                 Opciones <span className="text-[15px] font-normal text-ink-muted">({filled.length} de 4)</span>
               </legend>
               {options.map((option, i) => (
-                <div key={option.key} className="@container flex flex-col gap-2.5 rounded-md border border-line-strong p-3.5">
+                <div
+                  key={option.key}
+                  className="@container flex flex-col gap-2.5 rounded-md border border-line-strong p-3.5"
+                >
                   {/* In a narrow card the title gets its own full-width line, below the letter and "Quitar". */}
                   <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
                     <span className="font-mono font-bold">{LETTERS[i]}</span>
@@ -184,7 +249,9 @@ export function PollForm({
                     <button
                       type="button"
                       onClick={() => setOptions((list) => list.filter((o) => o.key !== option.key))}
-                      className="min-h-11 flex-none px-3 text-[15px] font-bold text-ink-muted hover:text-ink @max-xs:ml-auto"
+                      disabled={options.length <= 2}
+                      aria-label={`Quitar la opción ${LETTERS[i]}`}
+                      className="min-h-11 flex-none px-3 text-[15px] font-bold text-ink-muted hover:text-ink disabled:hidden @max-xs:ml-auto"
                     >
                       Quitar
                     </button>
@@ -227,6 +294,7 @@ export function PollForm({
                       type="button"
                       onClick={() => add(suggestion.text)}
                       disabled={full}
+                      aria-label={`Agregar «${suggestion.text}» como opción`}
                       className="min-h-11 rounded-md border-2 border-terracotta bg-surface px-4 text-[15px] font-bold text-terracotta disabled:border-line disabled:text-ink-muted"
                     >
                       Agregar como opción
@@ -262,7 +330,14 @@ export function PollForm({
             </div>
 
             <fieldset className="flex min-w-0 flex-col gap-1">
-              <legend className="mb-2 text-[20px] leading-[26px] font-bold">Antes de publicar</legend>
+              <legend className="mb-2 text-[20px] leading-[26px] font-bold">
+                {published ? "Antes de guardar cambios" : "Antes de publicar"}
+              </legend>
+              {stage === "comments" ? (
+                <p className="mb-1 text-[15px] leading-[22px] text-ink-muted">
+                  Confírmelo de nuevo: las casas ya ven estas opciones.
+                </p>
+              ) : null}
               {CHECKS.map((check) => (
                 <label key={check.id} className="flex min-h-11 cursor-pointer items-center gap-3">
                   <input
@@ -301,7 +376,7 @@ export function PollForm({
                 {pending ? "Guardando…" : "Guardar cambios"}
               </button>
               <span className="text-[14px] leading-5 text-ink-muted">
-                {canPublish ? "Las casas verán las opciones nuevas." : "Marque la lista y corrija las observaciones para guardar."}
+                {canPublish ? "Las casas verán las opciones nuevas." : `Falta: ${missing.join(" · ")}.`}
               </span>
             </div>
           ) : (
@@ -325,12 +400,13 @@ export function PollForm({
                 Guardar borrador
               </button>
               <span className="text-[14px] leading-5 text-ink-muted">
-                {canPublish ? "Las casas lo verán al publicar." : "Marque la lista y corrija las observaciones para publicar."}
+                {canPublish ? "Las casas lo verán al publicar." : `Para publicar falta: ${missing.join(" · ")}.`}
               </span>
             </div>
           )}
         </form>
         {comments}
+        {confirmDialog}
       </div>
 
       <aside className="flex min-w-0 flex-[1_1_300px] flex-col gap-6">
@@ -348,8 +424,12 @@ export function PollForm({
               <dd>Hasta el {schedule.votingClose}</dd>
             </div>
             <div>
-              <dt className="text-[14px] leading-5 text-ink-muted">Quórum y cierre anticipado</dt>
-              <dd>{quorum} casas</dd>
+              <dt className="text-[14px] leading-5 text-ink-muted">Quórum</dt>
+              <dd>Deben votar {quorum} casas</dd>
+            </div>
+            <div>
+              <dt className="text-[14px] leading-5 text-ink-muted">Cierre anticipado</dt>
+              <dd>Cuando una opción llega a {quorum} votos</dd>
             </div>
           </dl>
           <p className="text-[14px] leading-5 text-ink-muted">
@@ -367,10 +447,17 @@ export function PollForm({
           {filled.map((option, i) => (
             <div key={option.key} className="flex gap-2.5 rounded-md border border-line-strong bg-surface px-3 py-2.5">
               <span className="flex-none font-mono font-bold">{LETTERS[i]}</span>
-              <span className="min-w-0">{option.title}</span>
+              <span className="flex min-w-0 flex-col">
+                <span>{option.title}</span>
+                {option.detail ? (
+                  <span className="text-[15px] leading-[22px] text-ink-muted">{option.detail}</span>
+                ) : null}
+              </span>
             </div>
           ))}
-          <p className="text-[14px] leading-5 text-ink-muted">Todas las opciones con el mismo aspecto, en este orden.</p>
+          <p className="text-[14px] leading-5 text-ink-muted">
+            Todas las opciones con el mismo aspecto, en este orden.
+          </p>
         </section>
       </aside>
     </div>

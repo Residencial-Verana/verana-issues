@@ -7,6 +7,7 @@ import { formatWhen } from "@/lib/dates";
 import { compareHouseCodes } from "@/lib/houses";
 import { createClient } from "@/lib/supabase/server";
 import { ChainCheckButton } from "./chain-check";
+import { LogCheckIntro, LogIntro } from "../intros";
 
 export const metadata: Metadata = { title: "Registro público" };
 
@@ -23,7 +24,7 @@ export default async function LogPage({ searchParams }: PageProps<"/log">) {
     .select("id, at, actor, action, details, hash")
     .order("id", { ascending: false });
   if (Number.isSafeInteger(before) && before > 0) query = query.lt("id", before);
-  const [{ data }, { data: board }] = await Promise.all([
+  const [{ data, error }, { data: board }] = await Promise.all([
     query.limit(PAGE),
     supabase.from("board_members").select("houses(code)").returns<{ houses: { code: string } }[]>(),
   ]);
@@ -34,13 +35,7 @@ export default async function LogPage({ searchParams }: PageProps<"/log">) {
   return (
     <div className="flex flex-wrap items-start gap-10">
       <div className="flex min-w-0 flex-[999_1_560px] flex-col gap-6">
-        <div className="flex flex-col gap-2">
-          <h1 className="font-display text-[36px] leading-[42px] font-semibold">Registro público</h1>
-          <p className="text-ink-muted">
-            Todo lo que hacen la junta, administración o el sistema queda aquí, en orden. Nadie puede editar ni borrar
-            una entrada. El registro nunca contiene votos ni dice qué casa reportó qué.
-          </p>
-        </div>
+        <LogIntro />
 
         <section
           aria-labelledby="junta"
@@ -68,7 +63,11 @@ export default async function LogPage({ searchParams }: PageProps<"/log">) {
           </p>
         </section>
 
-        {entries.length ? (
+        {error ? (
+          <p role="alert" className="rounded-md bg-danger-tint px-5 py-4 text-danger">
+            No se pudo cargar el registro. Recargue la página: el registro no se borró.
+          </p>
+        ) : entries.length ? (
           <ol className="flex flex-col border-t border-line">
             {entries.map((entry) => {
               const d = entry.details;
@@ -90,6 +89,9 @@ export default async function LogPage({ searchParams }: PageProps<"/log">) {
                   <p>{describeEvent(entry.action, d)}</p>
                   {entry.action === "poll.closed" || entry.action === "poll.key_created" ? (
                     <p className="font-mono text-[14px] leading-5 [overflow-wrap:anywhere]">
+                      <span className="font-sans text-ink-muted">
+                        {entry.action === "poll.closed" ? "Huella del cierre: " : "Huella de la llave: "}
+                      </span>
                       {String(d.fingerprint ?? "")
                         .toUpperCase()
                         .match(/.{1,4}/g)
@@ -113,8 +115,15 @@ export default async function LogPage({ searchParams }: PageProps<"/log">) {
                         Ver el problema
                       </Link>
                     ) : null}
-                    <span className="font-mono text-[14px] leading-5 text-ink-muted">
-                      Huella {entry.hash.slice(0, 8).toUpperCase()}…
+                    <span className="text-[14px] leading-5 text-ink-muted">
+                      Sello{" "}
+                      <span className="font-mono">
+                        {entry.hash
+                          .slice(0, 8)
+                          .toUpperCase()
+                          .replace(/(.{4})/, "$1 ")}
+                        …
+                      </span>
                     </span>
                   </div>
                 </li>
@@ -141,15 +150,8 @@ export default async function LogPage({ searchParams }: PageProps<"/log">) {
         </div>
       </div>
 
-      <aside className="flex min-w-0 flex-[1_1_300px] flex-col gap-3 rounded-md border border-line bg-surface p-5">
-        <h2 className="text-[20px] leading-[26px] font-bold">Compruebe el registro</h2>
-        <p>
-          Cada entrada lleva la huella de la anterior. Si alguien cambiara o borrara una entrada vieja, las huellas
-          dejarían de encadenarse.
-        </p>
-        <p className="text-[14px] leading-5 text-ink-muted">
-          Anote la huella más reciente. Si otro día la cadena ya no pasa por ella, el registro se cambió.
-        </p>
+      <aside className="order-first flex min-w-0 flex-[1_1_300px] flex-col gap-3 rounded-md border border-line bg-surface p-5 lg:order-none">
+        <LogCheckIntro />
         <ChainCheckButton />
       </aside>
     </div>

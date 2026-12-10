@@ -19,12 +19,15 @@ const long = new Intl.DateTimeFormat("es-GT", {
   minute: "2-digit",
 });
 
+/** A time never breaks across lines: "8:00 p. m." keeps its spaces together. */
+const keepTime = (text: string) => text.replace(/(\d)[\s\u202f]+([ap])\.\s+m\./g, "$1\u00a0$2.\u00a0m.");
+
 /** "8 dic" */
 export const formatDay = (date: string | Date) => short.format(new Date(date));
 /** "8 dic, 6:12 p. m." */
-export const formatWhen = (date: string | Date) => shortWithTime.format(new Date(date));
+export const formatWhen = (date: string | Date) => keepTime(shortWithTime.format(new Date(date)));
 /** "viernes, 11 de diciembre, 8:00 p. m." */
-export const formatLong = (date: string | Date) => long.format(new Date(date));
+export const formatLong = (date: string | Date) => keepTime(long.format(new Date(date)));
 
 /**
  * The poll calendar if the junta publishes now, as publish_poll() computes it:

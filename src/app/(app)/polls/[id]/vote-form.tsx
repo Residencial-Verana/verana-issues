@@ -14,7 +14,7 @@ const ERRORS: Record<string, string> = {
   closed: "La votación ya no está abierta. Recargue la página para ver su estado.",
   invalid: "No se pudo emitir el voto. Recargue la página e intente de nuevo.",
   failed: "No se pudo emitir el voto. Intente de nuevo en un momento.",
-  key: "La llave de esta votación no coincide con la del registro público. No vote y avise a la comisión verificadora.",
+  key: "La llave de esta votación no coincide con la del registro público. No vote: tome una captura de esta pantalla y envíela a la junta y al grupo de WhatsApp de Verana.",
 };
 
 /** A signed ballot waiting to be sent. Kept in memory only, never in storage. */
@@ -57,6 +57,8 @@ export function VoteForm({
   const [phase, setPhase] = useState<"choosing" | "taking" | "sending" | "stuck">("choosing");
   const [error, setError] = useState("");
   const [receipt, setReceipt] = useState("");
+  // The ballot arrived but its answer did not, so there is no receipt to show.
+  const [arrivedWithoutReceipt, setArrivedWithoutReceipt] = useState(false);
   const [copyNote, setCopyNote] = useState("");
   const copyTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const pending = useRef<Pending | null>(null);
@@ -68,8 +70,8 @@ export function VoteForm({
   const busy = phase === "taking" || phase === "sending";
 
   useEffect(() => {
-    if (receipt) done.current?.focus();
-  }, [receipt]);
+    if (receipt || arrivedWithoutReceipt) done.current?.focus();
+  }, [receipt, arrivedWithoutReceipt]);
 
   // Closing the page between the two steps would lose the ballot: ask first.
   useEffect(() => {
@@ -162,7 +164,9 @@ export function VoteForm({
       if ("ok" in result) return finish(code);
       // Already spent: an earlier attempt arrived, with the receipt sent then.
       if (result.error === "used") {
-        return unconfirmed.current ? finish(unconfirmed.current) : finish("", "Su voto ya había llegado.");
+        if (unconfirmed.current) return finish(unconfirmed.current);
+        finish("");
+        return setArrivedWithoutReceipt(true);
       }
       if (result.error === "receipt_taken" || result.error === "failed") continue;
       return finish("", ERRORS[result.error] ?? ERRORS.failed);
@@ -187,7 +191,7 @@ export function VoteForm({
   useEffect(() => () => clearTimeout(copyTimer.current), []);
 
   if (receipt) {
-    const share = `Ya votó la Casa ${houseCode} en Verana sobre «${title}». La votación cierra el ${closesLabel}.`;
+    const share = `Ya votó la Casa ${houseCode} en Verana sobre «${title}». La votación cierra el ${closesLabel.replace(/\.?$/, ".")}`;
     return (
       <div className="flex flex-col gap-6">
         <section className="flex flex-col gap-1 rounded-md bg-lime-tint p-5 text-olive">
@@ -203,8 +207,16 @@ export function VoteForm({
           <h2 id="receipt" className="text-[20px] leading-[26px] font-bold">
             Su comprobante
           </h2>
+          <p className="font-bold">Anótelo ahora en un papel: no se vuelve a mostrar.</p>
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-md bg-sunken p-4">
-            <span className="font-mono text-[28px] leading-[34px] font-bold tracking-[0.08em]">{receipt}</span>
+            <span className="flex flex-col">
+              <span className="font-mono text-[28px] leading-[34px] font-bold tracking-[0.08em]">{receipt}</span>
+              {picked ? (
+                <span className="text-[15px] leading-[22px]">
+                  Votó: opción {picked.letter}, {picked.title}
+                </span>
+              ) : null}
+            </span>
             <span className="flex flex-wrap items-center gap-3">
               {/* The status sits outside the button: a live region inside a button is not reliably read. */}
               <span role="status" className="text-[15px] font-bold text-olive">
@@ -220,10 +232,12 @@ export function VoteForm({
             </span>
           </div>
           <p>
-            Guárdelo para verificar su voto al cierre: ese día se publica la lista de todos los comprobantes con la opción de
-            cada uno. <strong>Solo se muestra esta vez.</strong>
+            Al cierre se publica la lista de todos los comprobantes con la opción de cada uno. Busque el suyo: debe
+            decir opción {picked?.letter}.
           </p>
-          <p className="text-[14px] leading-5 text-ink-muted">El comprobante no dice de qué casa es. Solo usted sabe que es suyo.</p>
+          <p className="text-[14px] leading-5 text-ink-muted">
+            El comprobante no dice de qué casa es. Solo usted sabe que es suyo.
+          </p>
         </section>
 
         <section className="flex flex-col gap-3 border-t border-line pt-5">
@@ -238,16 +252,16 @@ export function VoteForm({
         </section>
 
         <p className="rounded-md bg-sky-tint px-5 py-4 text-sky-ink">
-          Nadie puede ver qué eligió su casa: ni la junta, ni administración, ni quien hizo la plataforma. El voto y la casa se
-          guardan por separado.
+          Su casa y su voto se guardan por separado, sin hora y sin ningún dato en común: ni la junta ni administración
+          pueden unirlos.
         </p>
 
         <div className="flex flex-wrap gap-3">
           <Link
             href="/"
-            className="inline-flex min-h-12 items-center rounded-md bg-terracotta px-6 text-[15px] font-bold text-surface no-underline hover:bg-terracotta-strong hover:text-surface"
+            className="inline-flex min-h-12 items-center rounded-md border border-line-strong px-5 text-[15px] font-bold text-ink no-underline hover:text-ink"
           >
-            Volver al inicio
+            Ya lo anoté, volver al inicio
           </Link>
           <a
             href={`https://wa.me/?text=${encodeURIComponent(share)}`}
@@ -260,13 +274,27 @@ export function VoteForm({
     );
   }
 
+  if (arrivedWithoutReceipt) {
+    return (
+      <section className="flex flex-col gap-2 rounded-md bg-lime-tint p-5 text-olive">
+        <h2 ref={done} tabIndex={-1} className="text-[20px] leading-[26px] font-bold">
+          Su voto llegó
+        </h2>
+        <p>
+          Su voto cuenta, pero esta página no recibió la respuesta a tiempo y no puede mostrarle el comprobante. La Casa{" "}
+          {houseCode} ya aparece en la lista de casas que votaron.
+        </p>
+      </section>
+    );
+  }
+
   if (alreadyVoted) {
     return (
       <section className="flex flex-col gap-2 rounded-md bg-lime-tint p-5 text-olive">
         <h2 className="text-[20px] leading-[26px] font-bold">Su casa ya votó</h2>
         <p>
-          El comprobante se mostró al votar. Si lo guardó, podrá buscarlo en la lista que se publica al cierre: el{" "}
-          {closesLabel}, o antes si una opción llega a la mayoría
+          El comprobante se mostró al votar. Si lo anotó, búsquelo en la lista que se publica al cierre: el{" "}
+          {closesLabel}, o antes si una opción llega a {quorum} votos.
         </p>
       </section>
     );
@@ -290,7 +318,7 @@ export function VoteForm({
             <label
               key={option.id}
               className={`flex min-h-12 cursor-pointer items-start gap-3.5 rounded-md px-4 py-3.5 ${
-                choice === option.id ? "border-2 border-terracotta bg-orange-tint" : "border border-line-strong bg-surface"
+                choice === option.id ? "border-2 border-terracotta bg-orange-tint" : "border-2 border-line bg-surface"
               }`}
             >
               <input
@@ -304,14 +332,14 @@ export function VoteForm({
               <span className="flex-none font-mono font-bold">{option.letter}</span>
               <span className="flex min-w-0 flex-col">
                 <span className="font-bold">{option.title}</span>
-                {option.detail ? <span className="text-[15px] leading-[22px] text-ink-muted">{option.detail}</span> : null}
+                {option.detail ? (
+                  <span className="text-[15px] leading-[22px] text-ink-muted">{option.detail}</span>
+                ) : null}
               </span>
             </label>
           ))}
         </fieldset>
-        <p className="text-[14px] leading-5 text-ink-muted">
-          Las opciones aparecen en el orden en que se publicaron, igual para todas las casas.
-        </p>
+        <p className="text-[14px] leading-5 text-ink-muted">Mismo orden para todas las casas: el de su publicación.</p>
         {error ? (
           <p role="alert" className="rounded-sm bg-danger-tint px-3 py-2 text-[15px] leading-[22px] text-danger">
             {error}
@@ -348,22 +376,25 @@ export function VoteForm({
                 ? "Su voto todavía no llegó"
                 : `Emitiendo su voto por la opción ${picked?.letter}…`}
           </h1>
-          <p className="font-bold">{picked?.title}</p>
+          <div className="flex flex-col gap-1">
+            <p className="text-[15px] leading-[22px] text-ink-muted">{question}</p>
+            <p className="font-bold">{picked?.title}</p>
+          </div>
           {phase === "choosing" ? (
             <p id="confirm-text" className="text-ink-muted">
               Una vez emitido no se puede cambiar. Nadie, ni la junta, podrá ver qué eligió su casa.
             </p>
           ) : phase === "stuck" ? (
             <p id="confirm-text">
-              No hubo conexión para enviarlo. Su voto sigue guardado en esta página: no la cierre y vuelva a intentar
-              cuando tenga señal.
+              No hubo conexión para enviarlo. Su voto sigue guardado en esta página: vuelva a intentar cuando tenga
+              señal. Si la cierra, su casa quedará como que votó y este voto se perderá.
             </p>
           ) : (
             <div className="flex items-start gap-3">
               <progress className="spinner" aria-label="Emitiendo su voto" />
               <p id="confirm-text">
                 Su voto viaja por separado de su casa, para que nadie pueda unirlos. Tarda unos segundos.{" "}
-                <strong>No cierre esta página.</strong>
+                <strong>No cierre esta página ni cambie de aplicación.</strong>
               </p>
             </div>
           )}
@@ -388,7 +419,7 @@ export function VoteForm({
                 ref={review}
                 className="min-h-12 rounded-md border border-line-strong bg-surface px-5 text-[15px] font-bold"
               >
-                Revisar
+                Volver a elegir
               </button>
             ) : null}
           </div>
