@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { placeholderAccessCode } from "@/lib/codes";
 import { HouseCodeForm } from "./house-code-form";
 import { StaffForm } from "./staff-form";
 
@@ -24,7 +25,7 @@ export default async function SignInPage({ searchParams }: PageProps<"/sign-in">
           </p>
         </div>
 
-        <section className="rounded-md border border-line bg-surface p-5">{staff ? <StaffForm /> : <HouseCodeForm />}</section>
+        <section className="rounded-md border border-line bg-surface p-5">{staff ? <StaffForm /> : <HouseCodeForm placeholder={placeholderAccessCode()} />}</section>
 
         <p className="text-[14px] leading-5 text-ink-muted">
           {staff ? (

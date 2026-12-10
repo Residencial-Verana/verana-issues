@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { SAFE_ALPHABET, generateAccessCode, generateReceipt, parseAccessCode } from "./codes";
+import { SAFE_ALPHABET, generateAccessCode, generateReceipt, parseAccessCode, placeholderAccessCode } from "./codes";
 import { ALL_HOUSE_CODES, MAJORITY, TOTAL_HOUSES, compareHouseCodes, houseEmail, normalizeHouseCode } from "./houses";
 
 describe("roster", () => {
@@ -51,5 +51,15 @@ describe("access codes", () => {
 
   it("makes receipts in the format the database accepts", () => {
     for (let i = 0; i < 50; i++) expect(generateReceipt()).toMatch(/^[A-HJ-NP-Z2-9]{2}-[A-HJ-NP-Z2-9]{4}$/);
+  });
+});
+
+describe("placeholderAccessCode", () => {
+  it("looks like a real code but never belongs to a house", () => {
+    for (let i = 0; i < 500; i++) {
+      const code = placeholderAccessCode();
+      expect(code).toMatch(/^[A-G]\d{1,2}(-[A-HJ-NP-Z2-9]{4}){3}$/);
+      expect(parseAccessCode(code)).toBeNull();
+    }
   });
 });

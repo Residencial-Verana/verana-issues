@@ -3,7 +3,7 @@
 import { useActionState, useEffect, useRef } from "react";
 import { signInHouse, type SignInState } from "./actions";
 
-export function HouseCodeForm() {
+export function HouseCodeForm({ placeholder }: { placeholder: string }) {
   const [state, action, pending] = useActionState<SignInState, FormData>(signInHouse, {});
   const formRef = useRef<HTMLFormElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -32,7 +32,7 @@ export function HouseCodeForm() {
           autoComplete="off"
           autoCapitalize="characters"
           spellCheck={false}
-          placeholder="E11-7KQ2-M9XD-4HPA"
+          placeholder={placeholder}
           aria-describedby={state.error ? "code-error code-help" : "code-help"}
           aria-invalid={Boolean(state.error)}
           className="min-h-12 rounded-sm border border-line-strong bg-sunken px-3 font-mono text-[17px] tracking-[0.08em] uppercase"
