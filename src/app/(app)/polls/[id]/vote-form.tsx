@@ -100,8 +100,8 @@ export function VoteForm({
         body: JSON.stringify({ blindedMsg: toBase64(blindedMsg) }),
       });
       const taken = (await response.json().catch(() => ({ error: "failed" }))) as TakeBallotResult;
-      dialog.current?.close();
       if ("error" in taken) {
+        dialog.current?.close();
         setPhase("choosing");
         return setError(ERRORS[taken.error] ?? ERRORS.failed);
       }
@@ -128,6 +128,7 @@ export function VoteForm({
     if (!ballot) return;
     setPhase("sending");
     const finish = (code: string, message = "") => {
+      dialog.current?.close();
       pending.current = null;
       unconfirmed.current = "";
       setPhase("choosing");
@@ -259,39 +260,6 @@ export function VoteForm({
     );
   }
 
-  if (phase === "sending" || phase === "stuck") {
-    return (
-      <section aria-live="polite" className="flex flex-col gap-3 rounded-md border border-line bg-surface p-5">
-        <h2 className="text-[20px] leading-[26px] font-bold">
-          {phase === "sending" ? "Enviando su voto…" : "Su voto todavía no llegó"}
-        </h2>
-        {phase === "sending" ? (
-          <>
-            <p>
-              Su casa ya quedó anotada como votante. Ahora su voto viaja por separado, sin decir de qué casa es, para que
-              nadie pueda unir las dos cosas. Tarda unos segundos.
-            </p>
-            <p className="font-bold">No cierre esta página hasta ver su comprobante.</p>
-          </>
-        ) : (
-          <>
-            <p>
-              No hubo conexión para enviarlo. Su voto sigue guardado en esta página: no la cierre y vuelva a intentar cuando
-              tenga señal.
-            </p>
-            <button
-              type="button"
-              onClick={send}
-              className="min-h-12 self-start rounded-md bg-terracotta px-6 text-[15px] font-bold text-surface hover:bg-terracotta-strong"
-            >
-              Reintentar
-            </button>
-          </>
-        )}
-      </section>
-    );
-  }
-
   if (alreadyVoted) {
     return (
       <section className="flex flex-col gap-2 rounded-md bg-lime-tint p-5 text-olive">
@@ -363,40 +331,66 @@ export function VoteForm({
         </div>
       </form>
 
-      {/* showModal() makes the rest of the page inert (focus stays inside) and Esc closes it. */}
+      {/* showModal() makes the rest of the page inert (focus stays inside) and Esc closes it, except while sending. */}
       <dialog
         ref={dialog}
         aria-labelledby="confirm-title"
         aria-describedby="confirm-text"
-        onCancel={(event) => busy && event.preventDefault()}
+        aria-busy={busy}
+        onCancel={(event) => phase !== "choosing" && event.preventDefault()}
         className="m-auto w-[calc(100%-32px)] max-w-[440px] rounded-md bg-surface p-6 text-ink backdrop:bg-[rgb(43_42_44/0.55)]"
       >
         <div className="flex flex-col gap-4">
           <h1 id="confirm-title" className="text-[20px] leading-[26px] font-bold">
-            ¿Confirma su voto por la opción {picked?.letter}?
+            {phase === "choosing"
+              ? `¿Confirma su voto por la opción ${picked?.letter}?`
+              : phase === "stuck"
+                ? "Su voto todavía no llegó"
+                : `Emitiendo su voto por la opción ${picked?.letter}…`}
           </h1>
           <p className="font-bold">{picked?.title}</p>
-          <p id="confirm-text" className="text-ink-muted">
-            Una vez emitido no se puede cambiar. Nadie, ni la junta, podrá ver qué eligió su casa.
+          {phase === "choosing" ? (
+            <p id="confirm-text" className="text-ink-muted">
+              Una vez emitido no se puede cambiar. Nadie, ni la junta, podrá ver qué eligió su casa.
+            </p>
+          ) : phase === "stuck" ? (
+            <p id="confirm-text">
+              No hubo conexión para enviarlo. Su voto sigue guardado en esta página: no la cierre y vuelva a intentar
+              cuando tenga señal.
+            </p>
+          ) : (
+            <div className="flex items-start gap-3">
+              <progress className="spinner" aria-label="Emitiendo su voto" />
+              <p id="confirm-text">
+                Su voto viaja por separado de su casa, para que nadie pueda unirlos. Tarda unos segundos.{" "}
+                <strong>No cierre esta página.</strong>
+              </p>
+            </div>
+          )}
+          {/* Says each step out loud; the button keeps focus, so its changing label alone is not enough. */}
+          <p role="status" className="sr-only">
+            {busy ? "Emitiendo su voto." : phase === "stuck" ? "Su voto todavía no llegó." : ""}
           </p>
           <div className="flex flex-wrap gap-3">
             <button
               type="button"
-              onClick={cast}
-              disabled={busy}
-              className="min-h-12 rounded-md bg-terracotta px-6 text-[15px] font-bold text-surface hover:bg-terracotta-strong disabled:bg-sunken disabled:text-ink-muted"
+              // aria-disabled instead of disabled: a disabled button drops focus out of the dialog.
+              aria-disabled={busy}
+              onClick={() => (phase === "stuck" ? send() : phase === "choosing" ? cast() : undefined)}
+              className="min-h-12 rounded-md bg-terracotta px-6 text-[15px] font-bold text-surface hover:bg-terracotta-strong aria-disabled:cursor-wait aria-disabled:bg-sunken aria-disabled:text-ink-muted"
             >
-              {busy ? "Pidiendo su papeleta…" : "Sí, emitir mi voto"}
+              {phase === "stuck" ? "Reintentar" : busy ? "Emitiendo…" : "Sí, emitir mi voto"}
             </button>
-            <button
-              type="button"
-              onClick={() => dialog.current?.close()}
-              disabled={busy}
-              ref={review}
-              className="min-h-12 rounded-md border border-line-strong bg-surface px-5 text-[15px] font-bold"
-            >
-              Revisar
-            </button>
+            {phase === "choosing" ? (
+              <button
+                type="button"
+                onClick={() => dialog.current?.close()}
+                ref={review}
+                className="min-h-12 rounded-md border border-line-strong bg-surface px-5 text-[15px] font-bold"
+              >
+                Revisar
+              </button>
+            ) : null}
           </div>
         </div>
       </dialog>
