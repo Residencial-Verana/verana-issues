@@ -54,7 +54,7 @@ export default async function LogPage({ searchParams }: PageProps<"/log">) {
                     <span className="font-mono">#{entry.id}</span>
                   </div>
                   <p>{describeEvent(entry.action, d)}</p>
-                  {entry.action === "poll.closed" ? (
+                  {entry.action === "poll.closed" || entry.action === "poll.key_created" ? (
                     <p className="font-mono text-[14px] leading-5 [overflow-wrap:anywhere]">
                       {String(d.fingerprint ?? "").toUpperCase().match(/.{1,4}/g)?.join(" ")}
                     </p>

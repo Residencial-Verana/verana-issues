@@ -2,7 +2,9 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import type { VoteResult } from "@/app/api/polls/[id]/vote/route";
+import type { CastResult } from "@/app/api/ballots/route";
+import type { TakeBallotResult } from "@/app/api/polls/[id]/ballot/route";
+import { blindSuite, fromBase64, importPublicKey, keyFingerprint, toBase64 } from "@/lib/blind";
 import { generateReceipt } from "@/lib/codes";
 
 type Option = { id: string; letter: string; title: string; detail: string };
@@ -12,11 +14,21 @@ const ERRORS: Record<string, string> = {
   closed: "La votación ya no está abierta. Recargue la página para ver su estado.",
   invalid: "No se pudo emitir el voto. Recargue la página e intente de nuevo.",
   failed: "No se pudo emitir el voto. Intente de nuevo en un momento.",
+  key: "La llave de esta votación no coincide con la del registro público. No vote y avise a la comisión verificadora.",
 };
 
+/** A signed ballot waiting to be sent. Kept in memory only, never in storage. */
+type Pending = { token: Uint8Array; signature: Uint8Array; optionId: string };
+
+const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+// The ballot leaves some seconds after the house is marked as voted, so the two requests do not arrive together.
+const randomDelay = () => 2000 + Math.floor(Math.random() * 4000);
+
 /**
- * Choose, confirm, vote, and see the receipt. The receipt is made here, in the
- * browser, and shown only once: it never goes into a URL or into storage.
+ * Choose, confirm, vote, and see the receipt. Voting takes two requests:
+ * with the house's session, a blind signature on a token the server cannot
+ * see; then, without session or cookies, the ballot with that signature. The
+ * receipt is made here and shown only once: never in a URL or in storage.
  */
 export function VoteForm({
   pollId,
@@ -27,6 +39,8 @@ export function VoteForm({
   closesLabel,
   quorum,
   houseCode,
+  publicKey,
+  loggedFingerprint,
 }: {
   pollId: string;
   question: string;
@@ -36,54 +50,123 @@ export function VoteForm({
   closesLabel: string;
   quorum: number;
   houseCode: string;
+  publicKey: string;
+  loggedFingerprint: string | null;
 }) {
   const [choice, setChoice] = useState("");
-  const [sending, setSending] = useState(false);
+  const [phase, setPhase] = useState<"choosing" | "taking" | "sending" | "stuck">("choosing");
   const [error, setError] = useState("");
   const [receipt, setReceipt] = useState("");
   const [copyNote, setCopyNote] = useState("");
   const copyTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const pending = useRef<Pending | null>(null);
+  const unconfirmed = useRef("");
   const dialog = useRef<HTMLDialogElement>(null);
   const review = useRef<HTMLButtonElement>(null);
   const done = useRef<HTMLHeadingElement>(null);
   const picked = options.find((o) => o.id === choice);
+  const busy = phase === "taking" || phase === "sending";
 
   useEffect(() => {
     if (receipt) done.current?.focus();
   }, [receipt]);
 
+  // Closing the page between the two steps would lose the ballot: ask first.
+  useEffect(() => {
+    if (!busy && phase !== "stuck") return;
+    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [busy, phase]);
+
   async function cast() {
-    setSending(true);
+    setPhase("taking");
     setError("");
     try {
-      // A receipt already taken by another ballot is rare; a new one fixes it.
-      for (let attempt = 0; attempt < 3; attempt++) {
-        const code = generateReceipt();
-        const response = await fetch(`/api/polls/${pollId}/vote`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ optionId: choice, receipt: code }),
-        });
-        const result = (await response.json().catch(() => ({ error: "failed" }))) as VoteResult;
-        if ("ok" in result) {
-          dialog.current?.close();
-          setReceipt(code);
-          return;
-        }
-        if (result.error !== "receipt_taken") {
-          dialog.current?.close();
-          setError(ERRORS[result.error] ?? ERRORS.failed);
-          return;
-        }
+      // The key must be the one in the public log, or the server could hand each house its own key and tell them apart.
+      if (!loggedFingerprint || (await keyFingerprint(publicKey)) !== loggedFingerprint) {
+        dialog.current?.close();
+        setPhase("choosing");
+        return setError(ERRORS.key);
       }
+      const suite = await blindSuite();
+      const key = await importPublicKey(publicKey);
+      const token = suite.prepare(crypto.getRandomValues(new Uint8Array(32)));
+      const { blindedMsg, inv } = await suite.blind(key, token);
+
+      const response = await fetch(`/api/polls/${pollId}/ballot`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ blindedMsg: toBase64(blindedMsg) }),
+      });
+      const taken = (await response.json().catch(() => ({ error: "failed" }))) as TakeBallotResult;
       dialog.current?.close();
-      setError(ERRORS.failed);
+      if ("error" in taken) {
+        setPhase("choosing");
+        return setError(ERRORS[taken.error] ?? ERRORS.failed);
+      }
+      // finalize() also checks the signature against the key, so a wrong key fails here.
+      const signature = await suite.finalize(key, token, fromBase64(taken.blindSignature)!, inv);
+      pending.current = { token, signature, optionId: choice };
+      setPhase("sending");
+      await wait(randomDelay());
+      await send();
     } catch {
       dialog.current?.close();
-      setError("Sin conexión. Su voto no se emitió: intente de nuevo.");
-    } finally {
-      setSending(false);
+      if (pending.current) {
+        setPhase("stuck");
+      } else {
+        setPhase("choosing");
+        setError("Sin conexión. Su voto no se emitió: intente de nuevo.");
+      }
     }
+  }
+
+  /** Step 2: the ballot, with no cookies. Safe to repeat: a token counts once. */
+  async function send() {
+    const ballot = pending.current;
+    if (!ballot) return;
+    setPhase("sending");
+    const finish = (code: string, message = "") => {
+      pending.current = null;
+      unconfirmed.current = "";
+      setPhase("choosing");
+      if (code) setReceipt(code);
+      setError(message);
+    };
+    for (let attempt = 0; attempt < 4; attempt++) {
+      const code = generateReceipt();
+      let result: CastResult;
+      try {
+        const response = await fetch("/api/ballots", {
+          method: "POST",
+          credentials: "omit",
+          cache: "no-store",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            pollId,
+            token: toBase64(ballot.token),
+            signature: toBase64(ballot.signature),
+            optionId: ballot.optionId,
+            receipt: code,
+          }),
+        });
+        result = (await response.json().catch(() => ({ error: "failed" }))) as CastResult;
+      } catch {
+        // The request may have arrived even though the answer did not.
+        unconfirmed.current = code;
+        await wait(2000 * (attempt + 1));
+        continue;
+      }
+      if ("ok" in result) return finish(code);
+      // Already spent: an earlier attempt arrived, with the receipt sent then.
+      if (result.error === "used") {
+        return unconfirmed.current ? finish(unconfirmed.current) : finish("", "Su voto ya había llegado.");
+      }
+      if (result.error === "receipt_taken" || result.error === "failed") continue;
+      return finish("", ERRORS[result.error] ?? ERRORS.failed);
+    }
+    setPhase("stuck");
   }
 
   async function copy() {
@@ -176,6 +259,39 @@ export function VoteForm({
     );
   }
 
+  if (phase === "sending" || phase === "stuck") {
+    return (
+      <section aria-live="polite" className="flex flex-col gap-3 rounded-md border border-line bg-surface p-5">
+        <h2 className="text-[20px] leading-[26px] font-bold">
+          {phase === "sending" ? "Enviando su voto…" : "Su voto todavía no llegó"}
+        </h2>
+        {phase === "sending" ? (
+          <>
+            <p>
+              Su casa ya quedó anotada como votante. Ahora su voto viaja por separado, sin decir de qué casa es, para que
+              nadie pueda unir las dos cosas. Tarda unos segundos.
+            </p>
+            <p className="font-bold">No cierre esta página hasta ver su comprobante.</p>
+          </>
+        ) : (
+          <>
+            <p>
+              No hubo conexión para enviarlo. Su voto sigue guardado en esta página: no la cierre y vuelva a intentar cuando
+              tenga señal.
+            </p>
+            <button
+              type="button"
+              onClick={send}
+              className="min-h-12 self-start rounded-md bg-terracotta px-6 text-[15px] font-bold text-surface hover:bg-terracotta-strong"
+            >
+              Reintentar
+            </button>
+          </>
+        )}
+      </section>
+    );
+  }
+
   if (alreadyVoted) {
     return (
       <section className="flex flex-col gap-2 rounded-md bg-lime-tint p-5 text-olive">
@@ -252,7 +368,7 @@ export function VoteForm({
         ref={dialog}
         aria-labelledby="confirm-title"
         aria-describedby="confirm-text"
-        onCancel={(event) => sending && event.preventDefault()}
+        onCancel={(event) => busy && event.preventDefault()}
         className="m-auto w-[calc(100%-32px)] max-w-[440px] rounded-md bg-surface p-6 text-ink backdrop:bg-[rgb(43_42_44/0.55)]"
       >
         <div className="flex flex-col gap-4">
@@ -267,15 +383,15 @@ export function VoteForm({
             <button
               type="button"
               onClick={cast}
-              disabled={sending}
+              disabled={busy}
               className="min-h-12 rounded-md bg-terracotta px-6 text-[15px] font-bold text-surface hover:bg-terracotta-strong disabled:bg-sunken disabled:text-ink-muted"
             >
-              {sending ? "Emitiendo…" : "Sí, emitir mi voto"}
+              {busy ? "Pidiendo su papeleta…" : "Sí, emitir mi voto"}
             </button>
             <button
               type="button"
               onClick={() => dialog.current?.close()}
-              disabled={sending}
+              disabled={busy}
               ref={review}
               className="min-h-12 rounded-md border border-line-strong bg-surface px-5 text-[15px] font-bold"
             >

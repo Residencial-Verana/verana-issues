@@ -91,6 +91,15 @@ npm run test:db   # needs a local Postgres; uses PGHOST/PGPORT/PGUSER
 - **Demo case in `seed.sql`**: ratify agreements 1–3 of the 25/11/2026 minutes. Agreement 1 (court 14–20 h) closed and decided, 57 votes. Agreement 2 (scooters only on the court) open, 27 votes. Agreement 3 (parking at Q300/month) in comments, with 3 house comments. Dates are relative to the reset. The wording of the options is a placeholder until the junta sends the exact text of the minutes.
 - Migration `20261210000300_log.sql`.
 
+## Blind signatures (done, before the first real vote)
+
+- Voting is two requests. `POST /api/polls/[id]/ballot` (house session): `take_ballot()` records participation and the server blind-signs a token with the poll's key (`src/lib/ballot-keys.ts`, signing happens before `take_ballot` so a refused house gets nothing). Then, after a random 2–6 s, `POST /api/ballots` with `credentials: "omit"`: verify the signature (`@cloudflare/blindrsa-ts`, RSABSSA-SHA384-PSS-Randomized), then `cast_blind_ballot()` (service role only) spends the token in `used_tokens` and inserts the ballot. `cast_ballot()` is gone.
+- `src/proxy.ts`'s matcher skips `api/ballots`: that route must never read or refresh a session.
+- One 2048-bit key per poll in `poll_keys` (service role only), made lazily by `pollPublicKey()` the first time an open vote is shown. `set_poll_key()` keeps the first key if two pages race and logs `poll.key_created` with the SPKI fingerprint. The browser refuses to vote unless its key's fingerprint equals the logged one.
+- `cast_blind_ballot()` refuses more ballots than participation rows. `close_poll()` and the results page count ballots that arrived for quorum; results say how many houses took a ballot whose vote never arrived.
+- The signed ballot lives only in memory: if the page closes between the two steps, the house is marked as voted but its vote is lost (the page warns with `beforeunload` and offers "Reintentar" when the network fails). A retry after a lost answer gets "used" and shows the receipt sent then.
+- Not solved: the host sees IP and time of both requests; with few concurrent voters they can be paired. The private key sits in the database, so its admin could sign ballots, but never more than the unused ones.
+
 ## What's next (demo plan)
 
 1. ~~Repo, schema + RLS, house sign-in, roster.~~
@@ -101,7 +110,7 @@ npm run test:db   # needs a local Postgres; uses PGHOST/PGPORT/PGUSER
 
 Not designed yet: sign-in screen polish. The comments screen and the junta's comment list were designed in code in step 4 following the design system. Follow the existing design system and ask Henry before inventing new patterns.
 
-**Before the first real vote:** blind RSA signatures (RFC 9474; the ballot request carries no session or cookies, goes to a separate route, random delay), nightly `supabase db dump` backup via GitHub Action, verification commission with read access to the log, signed commitment from the junta, and a test vote on a harmless topic.
+**Before the first real vote:** ~~blind RSA signatures~~ (done, see above), nightly `supabase db dump` backup via GitHub Action, verification commission with read access to the log, signed commitment from the junta, and a test vote on a harmless topic.
 
 ## Product rules to respect
 

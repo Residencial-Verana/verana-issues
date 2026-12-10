@@ -76,12 +76,16 @@ Administración emite un código por casa, por ejemplo `E11-7KQ2-M9XD-4HPA`, y l
 ## Cómo se protege el voto
 
 - `poll_participation` guarda **qué casas votaron**; `ballots` guarda **qué se votó**. No hay columna que los una, ni hora en ninguna de las dos.
-- Nadie inserta votos directamente: solo la función `cast_ballot()`.
-- Los votos se pueden leer solo cuando la votación cerró. Al cerrar se publica una huella (SHA-256) de todos los comprobantes.
+- **Firmas ciegas (RFC 9474, RSABSSA-SHA384-PSS-Randomized).** Votar son dos peticiones:
+  1. Con la sesión de la casa (`/api/polls/[id]/ballot`): el navegador genera un token al azar, lo "ciega" y lo manda a firmar. El servidor anota que la casa votó (`take_ballot()`) y firma sin poder ver el token. La opción no viaja en esta petición.
+  2. Entre 2 y 6 segundos después, sin sesión ni cookies (`/api/ballots`, fuera de `proxy.ts`): el navegador manda el token, la firma, la opción y el comprobante. El servidor verifica la firma, gasta el token (`used_tokens`, por hash) y guarda el voto con `cast_blind_ballot()`, que solo puede llamar el servidor.
+  La firma prueba que una casa con papeleta mandó ese voto, sin decir cuál. Un token sirve una sola vez, y nunca puede haber más votos que papeletas entregadas.
+- Cada votación tiene su propia llave. La huella de la llave pública queda en el registro público, y el navegador se niega a votar si la llave que recibió no es esa: así el servidor no puede darle a cada casa una llave distinta para reconocerla.
+- Los votos solo se pueden leer cuando la votación cerró, y en orden de comprobante. Al cerrar se publica una huella (SHA-256) de todos los comprobantes. El quórum cuenta los votos que llegaron.
 - Las reglas (fecha de cierre, quórum, opciones) quedan fijas al abrir la votación.
-- `audit_log` es un registro público encadenado: cada fila lleva el hash de la anterior y no se puede editar ni borrar. Nunca contiene votos.
+- `audit_log` es un registro público encadenado: cada fila lleva el hash de la anterior y no se puede editar ni borrar. Nunca contiene votos. Cualquier casa puede comprobar la cadena desde `/log`.
 
-Antes de la primera votación real está planeado el nivel 2: firmas ciegas (RFC 9474), para que ni siquiera el servidor sepa, en el momento de votar, qué casa emite cada voto.
+Lo que las firmas no resuelven: quien administra el hospedaje ve la dirección IP y la hora de cada petición. Con pocas casas votando al mismo tiempo, las dos peticiones de una casa se pueden emparejar por IP u hora. La espera aleatoria solo ayuda cuando varias casas votan a la vez. La llave privada está en la base (tabla `poll_keys`, solo para el servidor), así que quien administra la base podría firmar papeletas, pero no más que las que quedaron sin usar: la base rechaza más votos que papeletas entregadas.
 
 ## Pruebas
 

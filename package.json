@@ -15,6 +15,7 @@
     "test:db": "scripts/test-db.sh"
   },
   "dependencies": {
+    "@cloudflare/blindrsa-ts": "0.4.6",
     "@fontsource/atkinson-hyperlegible-mono": "^5.3.1",
     "@fontsource/atkinson-hyperlegible-next": "^5.3.1",
     "@fontsource/montserrat": "^5.3.1",

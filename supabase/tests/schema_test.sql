@@ -77,15 +77,26 @@ select pg_temp.fails($$insert into public.poll_options (poll_id, position, title
 
 -- Voting.
 select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000000e1', false);
-select public.cast_ballot('22222222-2222-2222-2222-222222222222', '33333333-3333-3333-3333-333333333331', 'K7-M2QX');
-select pg_temp.fails($$select public.cast_ballot('22222222-2222-2222-2222-222222222222', '33333333-3333-3333-3333-333333333332', 'H2-KX7R')$$, 'a house votes only once');
+select public.take_ballot('22222222-2222-2222-2222-222222222222');
+set role service_role;
+select public.cast_blind_ballot('22222222-2222-2222-2222-222222222222', 'token-1', '33333333-3333-3333-3333-333333333331', 'K7-M2QX');
+set role authenticated;
+select pg_temp.fails($$select public.take_ballot('22222222-2222-2222-2222-222222222222')$$, 'a house takes only one ballot');
+select pg_temp.fails($$select public.cast_blind_ballot('22222222-2222-2222-2222-222222222222', 'token-2', '33333333-3333-3333-3333-333333333332', 'H2-KX7R')$$, 'houses cannot cast a ballot themselves');
+set role service_role;
+select pg_temp.fails($$select public.cast_blind_ballot('22222222-2222-2222-2222-222222222222', 'token-1', '33333333-3333-3333-3333-333333333332', 'H2-KX7R')$$, 'a token is spent once');
+select pg_temp.fails($$select public.cast_blind_ballot('22222222-2222-2222-2222-222222222222', 'token-3', '33333333-3333-3333-3333-333333333332', 'H2-KX7R')$$, 'never more ballots than houses that took one');
+set role authenticated;
 select pg_temp.fails($$insert into public.ballots (poll_id, option_id, receipt) values ('22222222-2222-2222-2222-222222222222', '33333333-3333-3333-3333-333333333332', 'Q4-T8WN')$$, 'ballots cannot be inserted directly');
 select pg_temp.check((select count(*) from public.poll_participation) = 1, 'participation is public');
 select pg_temp.check((select count(*) from public.poll_receipts('22222222-2222-2222-2222-222222222222')) = 0, 'receipts stay hidden while the poll is open');
 select pg_temp.fails($$select count(*) from public.ballots$$, 'ballots are never read directly (their order could link them to participation)');
 
 select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000000a2', false);
-select public.cast_ballot('22222222-2222-2222-2222-222222222222', '33333333-3333-3333-3333-333333333332', 'H2-KX7R');
+select public.take_ballot('22222222-2222-2222-2222-222222222222');
+set role service_role;
+select public.cast_blind_ballot('22222222-2222-2222-2222-222222222222', 'token-a2', '33333333-3333-3333-3333-333333333332', 'H2-KX7R');
+set role authenticated;
 
 reset role;
 select pg_temp.check(
@@ -304,11 +315,16 @@ select pg_temp.fails(
   $$select public.edit_published_poll('44444444-4444-4444-4444-444444444444', 'Otra pregunta', '[{"title":"Uno"},{"title":"Dos"}]')$$,
   'options cannot change once the vote is open');
 
-select public.cast_ballot('44444444-4444-4444-4444-444444444444',
-  (select id from public.poll_options where poll_id = '44444444-4444-4444-4444-444444444444' and position = 1), 'AB-CDEF');
+select id as opt4 from public.poll_options where poll_id = '44444444-4444-4444-4444-444444444444' and position = 1 \gset
+select public.take_ballot('44444444-4444-4444-4444-444444444444');
+set role service_role;
+select public.cast_blind_ballot('44444444-4444-4444-4444-444444444444', 'token-4a', :'opt4', 'AB-CDEF');
+set role authenticated;
 select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000000a2', false);
-select public.cast_ballot('44444444-4444-4444-4444-444444444444',
-  (select id from public.poll_options where poll_id = '44444444-4444-4444-4444-444444444444' and position = 1), 'ZZ-2345');
+select public.take_ballot('44444444-4444-4444-4444-444444444444');
+set role service_role;
+select public.cast_blind_ballot('44444444-4444-4444-4444-444444444444', 'token-4b', :'opt4', 'ZZ-2345');
+set role authenticated;
 select pg_temp.check(
   (select count(*) from public.poll_results('44444444-4444-4444-4444-444444444444')) = 0, 'results stay hidden while the poll is open');
 
@@ -354,5 +370,37 @@ select pg_temp.check(
 reset role;
 reset timezone;
 select pg_temp.check(not has_function_privilege('anon', 'public.audit_chain()', 'execute'), 'signed-out visitors cannot read the log');
+
+-- ---------------------------------------------------------------------------
+-- Blind signatures
+-- ---------------------------------------------------------------------------
+
+select pg_temp.check(not exists (select 1 from pg_proc where proname = 'cast_ballot'), 'the one-step vote that linked house and ballot is gone');
+select pg_temp.check(
+  not has_function_privilege('authenticated', 'public.cast_blind_ballot(uuid, text, uuid, text)', 'execute')
+  and not has_function_privilege('anon', 'public.cast_blind_ballot(uuid, text, uuid, text)', 'execute')
+  and not has_function_privilege('authenticated', 'public.poll_key(uuid)', 'execute')
+  and not has_function_privilege('authenticated', 'public.set_poll_key(uuid, text, text, text)', 'execute'),
+  'only the server can cast a ballot or touch the signing key');
+set role authenticated;
+select pg_temp.fails($$select * from public.poll_keys$$, 'houses cannot read the signing keys');
+reset role;
+select pg_temp.fails(
+  $$select public.set_poll_key('44444444-4444-4444-4444-444444444444', 'pub', 'priv', repeat('a', 64))$$,
+  'keys are only made for open polls');
+insert into public.polls (id, question, status, comments_close_at, opens_at, closes_at)
+values ('55555555-5555-5555-5555-555555555555', '¿Prueba de llaves?', 'draft', now(), now(), now() + interval '3 days');
+insert into public.poll_options (poll_id, position, title) values
+  ('55555555-5555-5555-5555-555555555555', 1, 'Sí'), ('55555555-5555-5555-5555-555555555555', 2, 'No');
+update public.polls set status = 'open' where id = '55555555-5555-5555-5555-555555555555';
+select pg_temp.check(
+  (select public_key from public.set_poll_key('55555555-5555-5555-5555-555555555555', 'pub-1', 'priv-1', repeat('a', 64))) = 'pub-1',
+  'an open poll gets a key');
+select pg_temp.check(
+  (select public_key from public.set_poll_key('55555555-5555-5555-5555-555555555555', 'pub-2', 'priv-2', repeat('b', 64))) = 'pub-1',
+  'a poll keeps its first key');
+select pg_temp.check(
+  (select count(*) from public.audit_log where action = 'poll.key_created' and details ->> 'fingerprint' = repeat('a', 64)) = 1,
+  'the key fingerprint is logged once, so every house can compare it');
 
 \echo 'All schema tests passed.'

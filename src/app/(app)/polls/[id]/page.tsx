@@ -6,6 +6,8 @@ import { ActionForm, SubmitButton } from "@/components/action-form";
 import { LiveRefresh } from "@/components/live-refresh";
 import { ParticipationGrid, TurnoutBar } from "@/components/turnout";
 import { requireViewer } from "@/lib/auth";
+import { pollPublicKey } from "@/lib/ballot-keys";
+import { groupHex } from "@/lib/blind";
 import { formatLong, formatWhen } from "@/lib/dates";
 import { compareHouseCodes } from "@/lib/houses";
 import { advancePolls, LETTERS, POLL_COLUMNS, pollIssue, pollQuorum, pollTotal, pollVoters, type Poll } from "@/lib/polls";
@@ -46,6 +48,22 @@ export default async function PollPage({ params }: PageProps<"/polls/[id]">) {
     pollVoters(supabase, id),
   ]);
   if (!poll) notFound();
+
+  // The open vote needs the poll's signing key; making it logs its fingerprint.
+  const key = poll.status === "open" && viewer.house ? await pollPublicKey(id) : null;
+  // The browser compares its key with this one, read from the public log, not from the key table.
+  const { data: keyLog } =
+    poll.status === "comments"
+      ? { data: null }
+      : await supabase
+          .from("audit_log")
+          .select("details")
+          .eq("action", "poll.key_created")
+          .eq("details->>poll_id", id)
+          .order("id")
+          .limit(1)
+          .maybeSingle<{ details: { fingerprint: string } }>();
+  const loggedFingerprint = keyLog?.details.fingerprint ?? null;
 
   const issue = pollIssue(poll);
   const options = ((optionRows ?? []) as Option[]).map((o) => ({ ...o, letter: LETTERS[o.position - 1] }));
@@ -89,6 +107,12 @@ export default async function PollPage({ params }: PageProps<"/polls/[id]">) {
           <dt className="text-[14px] leading-5 text-ink-muted">Votos</dt>
           <dd>Una casa, un voto. Secreto y sin cambios</dd>
         </div>
+        {loggedFingerprint ? (
+          <div>
+            <dt className="text-[14px] leading-5 text-ink-muted">Llave de las papeletas</dt>
+            <dd className="font-mono text-[15px] leading-6 [overflow-wrap:anywhere]">{groupHex(loggedFingerprint, 4)}</dd>
+          </div>
+        ) : null}
         <div>
           <dt className="text-[14px] leading-5 text-ink-muted">Resultado</dt>
           <dd>La junta lo ejecuta</dd>
@@ -235,6 +259,8 @@ export default async function PollPage({ params }: PageProps<"/polls/[id]">) {
               closesLabel={closesLabel}
               quorum={quorum}
               houseCode={viewer.house.code}
+              publicKey={key!.publicKey}
+              loggedFingerprint={loggedFingerprint}
             />
           ) : (
             <p className="rounded-md bg-sky-tint px-4 py-3 text-sky-ink">Solo las casas votan.</p>
@@ -267,7 +293,9 @@ export default async function PollPage({ params }: PageProps<"/polls/[id]">) {
   const cast = results.reduce((sum, r) => sum + r.votes, 0);
   const top = Math.max(0, ...results.map((r) => r.votes));
   const winners = results.filter((r) => r.votes === top && top > 0);
-  const quorumMet = voters.size >= quorum;
+  // Quorum counts ballots that arrived (as close_poll does), not ballots handed out.
+  const quorumMet = cast >= quorum;
+  const lost = voters.size - cast;
   const decided = quorumMet && winners.length === 1;
   const voterCodes = [...voters].sort(compareHouseCodes);
 
@@ -282,11 +310,17 @@ export default async function PollPage({ params }: PageProps<"/polls/[id]">) {
           <h1 className="font-display text-[36px] leading-[42px] font-semibold text-balance">{issue.title}</h1>
           <p>
             <strong className="tabular-nums">
-              {voters.size} de {total}
+              {cast} de {total}
             </strong>{" "}
-            casas votaron ({Math.round((voters.size / total) * 100)}&nbsp;%).{" "}
+            casas votaron ({Math.round((cast / total) * 100)}&nbsp;%).{" "}
             {quorumMet ? `Se alcanzó el quórum de ${quorum} casas.` : `No se alcanzó el quórum de ${quorum} casas.`}
           </p>
+          {lost > 0 ? (
+            <p className="text-[15px] leading-[22px] text-ink-muted">
+              {lost === 1 ? "1 casa pidió su papeleta" : `${lost} casas pidieron su papeleta`}, pero su voto no llegó: no
+              se cuenta.
+            </p>
+          ) : null}
         </div>
 
         <section aria-labelledby="results" className="flex flex-col gap-5 rounded-md border border-line bg-surface p-5">

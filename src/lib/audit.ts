@@ -65,6 +65,8 @@ export function describeEvent(action: string, d: Record<string, unknown>): strin
       return `La votación ${quote(d.poll)} pasó de ${POLL_WORDS[String(d.from)] ?? d.from} a ${POLL_WORDS[String(d.to)] ?? d.to}.`;
     case "poll.edited":
       return `Se ajustaron las opciones de ${quote(d.question)}: ${((d.options as string[] | undefined) ?? []).join(" · ")}.`;
+    case "poll.key_created":
+      return "Se creó la llave que firma las papeletas de esta votación. Es la misma para todas las casas.";
     case "poll.closed":
       return "Se publicó la huella del cierre con todos los comprobantes.";
     case "house.code_issued":

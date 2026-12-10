@@ -37,5 +37,6 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp|woff2?)$).*)"],
+  // api/ballots is left out on purpose: the ballot carries no session, so nothing here should read or refresh one.
+  matcher: ["/((?!_next/static|_next/image|favicon.ico|api/ballots|.*\\.(?:svg|png|jpg|jpeg|gif|webp|woff2?)$).*)"],
 };
