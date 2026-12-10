@@ -68,6 +68,19 @@ export async function issueAccessCode(houseId: string): Promise<IssueResult> {
   return { card: { houseCode: house.code, accessCode, qrDataUrl } };
 }
 
+/** Adds or removes a house from the junta. The database logs it, with staff as the actor. */
+export async function setBoardMember(houseId: string, member: boolean): Promise<{ error?: string }> {
+  await requireStaff();
+  const supabase = await createClient();
+  const { error } = member
+    ? await supabase.from("board_members").upsert({ house_id: houseId }, { onConflict: "house_id", ignoreDuplicates: true })
+    : await supabase.from("board_members").delete().eq("house_id", houseId);
+  if (error) return { error: "No se pudo guardar el cambio en la junta." };
+  revalidatePath("/roster");
+  revalidatePath("/log");
+  return {};
+}
+
 export async function setVoter(houseId: string, voter: "owner" | "tenant"): Promise<{ error?: string }> {
   await requireStaff();
   if (voter !== "owner" && voter !== "tenant") return { error: "Valor no válido." };

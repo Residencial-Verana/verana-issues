@@ -1,13 +1,14 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { issueAccessCode, setVoter, type IssuedCard } from "./actions";
+import { issueAccessCode, setBoardMember, setVoter, type IssuedCard } from "./actions";
 
 export type RosterHouse = {
   id: string;
   code: string;
   voter: "owner" | "tenant";
   codeIssuedAt: string | null;
+  board: boolean;
 };
 
 const dateFormat = new Intl.DateTimeFormat("es-GT", { day: "numeric", month: "long", year: "numeric" });
@@ -37,6 +38,22 @@ export function RosterTable({ houses }: { houses: RosterHouse[] }) {
     startTransition(async () => {
       const result = await setVoter(house.id, voter);
       setMessage(result.error ?? `Casa ${house.code}: ahora vota ${voter === "owner" ? "el propietario" : "el inquilino"}.`);
+    });
+  }
+
+  function changeBoard(house: RosterHouse, member: boolean, input: HTMLInputElement) {
+    const question = member
+      ? `¿Agregar la Casa ${house.code} a la junta? Podrá ver qué casa hizo cada reporte y preparar votaciones.`
+      : `¿Quitar la Casa ${house.code} de la junta?`;
+    if (!confirm(`${question} El cambio queda en el registro público.`)) {
+      input.checked = !member;
+      return;
+    }
+    setMessage(null);
+    startTransition(async () => {
+      const result = await setBoardMember(house.id, member);
+      if (result.error) input.checked = !member;
+      setMessage(result.error ?? `Casa ${house.code}: ${member ? "ahora es de la junta" : "ya no es de la junta"}.`);
     });
   }
 
@@ -87,11 +104,12 @@ export function RosterTable({ houses }: { houses: RosterHouse[] }) {
         tabIndex={0}
         className="relative overflow-x-auto rounded-md border border-line bg-surface print:hidden"
       >
-        <table className="w-full min-w-[560px] border-collapse text-left">
+        <table className="w-full min-w-[640px] border-collapse text-left">
           <thead>
             <tr className="border-b border-line text-[14px] leading-5 text-ink-muted">
               <th scope="col" className="px-4 py-3 font-bold">Casa</th>
               <th scope="col" className="px-4 py-3 font-bold">Vota</th>
+              <th scope="col" className="px-4 py-3 font-bold">Junta</th>
               <th scope="col" className="px-4 py-3 font-bold">Código</th>
               <th scope="col" className="px-4 py-3"><span className="sr-only">Acciones</span></th>
             </tr>
@@ -113,6 +131,17 @@ export function RosterTable({ houses }: { houses: RosterHouse[] }) {
                     <option value="owner">Propietario</option>
                     <option value="tenant">Inquilino</option>
                   </select>
+                </td>
+                <td className="px-2 py-2">
+                  <label className="inline-flex size-11 cursor-pointer items-center justify-center">
+                    <input
+                      type="checkbox"
+                      defaultChecked={house.board}
+                      onChange={(e) => changeBoard(house, e.target.checked, e.target)}
+                      className="size-[22px] cursor-pointer accent-terracotta"
+                    />
+                    <span className="sr-only">Casa {house.code} es de la junta</span>
+                  </label>
                 </td>
                 <td className="px-4 py-2 text-[15px] leading-[22px] text-ink-muted">
                   {house.codeIssuedAt ? `Entregado el ${dateFormat.format(new Date(house.codeIssuedAt))}` : "Sin código"}

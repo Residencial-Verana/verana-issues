@@ -73,6 +73,10 @@ export function describeEvent(action: string, d: Record<string, unknown>): strin
       return `Se entregó un código de acceso a la Casa ${d.house}. Cualquier código anterior dejó de servir.`;
     case "house.voter_changed":
       return `En la Casa ${d.house} ahora vota la persona ${d.voter === "tenant" ? "inquilina" : "propietaria"}.`;
+    case "board.member_added":
+      return `La Casa ${d.house} ahora es de la junta: puede ver qué casa hizo cada reporte y preparar votaciones.`;
+    case "board.member_removed":
+      return `La Casa ${d.house} dejó la junta.`;
     case "house.active_changed":
       return d.active ? `La Casa ${d.house} vuelve a votar.` : `La Casa ${d.house} deja de votar.`;
     default:

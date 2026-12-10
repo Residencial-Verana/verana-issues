@@ -403,4 +403,34 @@ select pg_temp.check(
   (select count(*) from public.audit_log where action = 'poll.key_created' and details ->> 'fingerprint' = repeat('a', 64)) = 1,
   'the key fingerprint is logged once, so every house can compare it');
 
+-- Junta membership: only staff change it, and every change is logged.
+select pg_temp.check(
+  (select count(*) from public.audit_log where action = 'board.member_added' and details ->> 'house' = 'B-7') = 1,
+  'adding a house to the junta is logged');
+set role authenticated;
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000000e1', false);
+select pg_temp.fails(
+  $$insert into public.board_members (house_id) select id from public.houses where code = 'E-11'$$,
+  'a house cannot add itself to the junta');
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000000b7', false);
+delete from public.board_members;
+select pg_temp.check((select count(*) from public.board_members) = 1, 'the junta cannot remove its own members');
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000005f', false);
+insert into public.board_members (house_id) select id from public.houses where code = 'A-2';
+select pg_temp.fails(
+  $$update public.board_members set house_id = (select id from public.houses where code = 'E-11')$$,
+  'a junta row cannot be moved to another house');
+delete from public.board_members where house_id = (select id from public.houses where code = 'A-2');
+reset role;
+select pg_temp.check(
+  (select string_agg(actor || ' ' || action || ' ' || (details ->> 'house'), ', ' order by id)
+   from public.audit_log where action like 'board.member_%' and details ->> 'house' = 'A-2')
+  = 'Administración board.member_added A-2, Administración board.member_removed A-2',
+  'staff changes to the junta are logged with staff as the actor');
+select set_config('request.jwt.claim.sub', '', false);
+delete from public.board_members where house_id = (select id from public.houses where code = 'B-7');
+select pg_temp.check(
+  (select actor from public.audit_log where action = 'board.member_removed' and details ->> 'house' = 'B-7') = 'Sistema',
+  'a change straight in the database is logged too');
+
 \echo 'All schema tests passed.'

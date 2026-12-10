@@ -10,10 +10,12 @@ export const metadata: Metadata = { title: "Padrón" };
 export default async function RosterPage() {
   await requireStaff();
   const supabase = await createClient();
-  const [{ data: houses }, { data: accounts }] = await Promise.all([
+  const [{ data: houses }, { data: accounts }, { data: board }] = await Promise.all([
     supabase.from("houses").select("id, code, voter").eq("active", true),
     supabase.from("house_accounts").select("house_id, code_issued_at"),
+    supabase.from("board_members").select("house_id"),
   ]);
+  const boardIds = new Set((board ?? []).map((b) => b.house_id as string));
 
   const issued = new Map((accounts ?? []).map((a) => [a.house_id as string, a.code_issued_at as string]));
   const rows: RosterHouse[] = (houses ?? [])
@@ -22,6 +24,7 @@ export default async function RosterPage() {
       code: h.code as string,
       voter: h.voter as RosterHouse["voter"],
       codeIssuedAt: issued.get(h.id as string) ?? null,
+      board: boardIds.has(h.id as string),
     }))
     .sort((a, b) => compareHouseCodes(a.code, b.code));
   const withCode = rows.filter((r) => r.codeIssuedAt).length;
@@ -32,7 +35,8 @@ export default async function RosterPage() {
         <h1 className="font-display text-[36px] leading-[42px] font-semibold">Padrón</h1>
         <p className="mt-2 max-w-[640px] text-ink-muted">
           Las {TOTAL_HOUSES} casas con voto. Entregue a cada casa su tarjeta con código y anote quién vota: el propietario o su
-          inquilino. Cada cambio queda en el <Link href="/log">registro público</Link>.
+          inquilino. Marque también qué casas forman la junta. Cada cambio queda en el{" "}
+          <Link href="/log">registro público</Link>.
         </p>
         <p className="mt-3 font-bold">
           <span className="tabular-nums">

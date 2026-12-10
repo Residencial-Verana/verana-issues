@@ -106,6 +106,13 @@ npm run test:db   # needs a local Postgres; uses PGHOST/PGPORT/PGUSER
 - "Descargar certificado" is always there; "Compartir" (share sheet, e.g. straight to WhatsApp) is added where `navigator.canShare({ files })` allows it, which includes Chrome on desktop. The PDF is fetched once and kept. If the browser refuses to share after the fetch (the tap's activation expired), the next tap shares it. The junta sees "envíelo hoy al grupo de WhatsApp".
 - `pollOutcome()` (`src/lib/outcome.ts`) is the one place that decides winner, tie and quorum for both the page and the PDF.
 
+## Junta membership (done)
+
+- The junta is a set of houses in `board_members` (house id only). A board member signs in with its own house code; `is_board()` and `requireBoard()` check the table.
+- Staff mark it in `/roster` (column "Junta", a checkbox with a confirm; `setBoardMember` writes through the staff session). The native `switch` attribute was skipped: Chrome needs a polyfill.
+- Trigger `board_members_audit` (migration `20261210000500_board_members_log.sql`) logs `board.member_added` / `board.member_removed` for every change, including straight SQL (actor "Sistema"). `update` is revoked: rows are only added or removed.
+- `/log` shows "La junta hoy" under its intro, so every house sees who can read report authorship.
+
 ## What's next (demo plan)
 
 1. ~~Repo, schema + RLS, house sign-in, roster.~~
