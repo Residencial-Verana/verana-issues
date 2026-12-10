@@ -82,6 +82,7 @@ Administración emite un código por casa, por ejemplo `E11-7KQ2-M9XD-4HPA`, y l
   La firma prueba que una casa con papeleta mandó ese voto, sin decir cuál. Un token sirve una sola vez, y nunca puede haber más votos que papeletas entregadas.
 - Cada votación tiene su propia llave. La huella de la llave pública queda en el registro público, y el navegador se niega a votar si la llave que recibió no es esa: así el servidor no puede darle a cada casa una llave distinta para reconocerla.
 - Los votos solo se pueden leer cuando la votación cerró, y en orden de comprobante. Al cerrar se publica una huella (SHA-256) de todos los comprobantes. El quórum cuenta los votos que llegaron.
+- Al cerrar, cualquier casa puede descargar o compartir el **certificado** (PDF): resultado, casas que votaron, todos los comprobantes, la huella del cierre, la de la llave y la última del registro público. La junta lo manda al grupo de WhatsApp el mismo día; cada copia fuera de la app sirve para demostrar si algo cambió después.
 - Las reglas (fecha de cierre, quórum, opciones) quedan fijas al abrir la votación.
 - `audit_log` es un registro público encadenado: cada fila lleva el hash de la anterior y no se puede editar ni borrar. Nunca contiene votos. Cualquier casa puede comprobar la cadena desde `/log`.
 

@@ -8,11 +8,14 @@ import { ParticipationGrid, TurnoutBar } from "@/components/turnout";
 import { requireViewer } from "@/lib/auth";
 import { pollPublicKey } from "@/lib/ballot-keys";
 import { groupHex } from "@/lib/blind";
+import { certificateFileName } from "@/lib/certificate";
 import { formatLong, formatWhen } from "@/lib/dates";
 import { compareHouseCodes } from "@/lib/houses";
 import { advancePolls, LETTERS, POLL_COLUMNS, pollIssue, pollQuorum, pollTotal, pollVoters, type Poll } from "@/lib/polls";
+import { pollOutcome, type ResultRow } from "@/lib/outcome";
 import { createClient } from "@/lib/supabase/server";
 import { addComment } from "../actions";
+import { CertificateButton } from "./certificate-button";
 import { ReceiptLookup } from "./receipt-lookup";
 import { VoteForm } from "./vote-form";
 
@@ -288,15 +291,10 @@ export default async function PollPage({ params }: PageProps<"/polls/[id]">) {
     supabase.rpc("poll_results", { p_poll: id }),
     supabase.rpc("poll_receipts", { p_poll: id }),
   ]);
-  const results = (resultRows ?? []) as { option_position: number; title: string; votes: number }[];
+  const results = (resultRows ?? []) as ResultRow[];
   const receipts = (receiptRows ?? []) as { receipt: string; option_position: number }[];
-  const cast = results.reduce((sum, r) => sum + r.votes, 0);
-  const top = Math.max(0, ...results.map((r) => r.votes));
-  const winners = results.filter((r) => r.votes === top && top > 0);
-  // Quorum counts ballots that arrived (as close_poll does), not ballots handed out.
-  const quorumMet = cast >= quorum;
+  const { cast, top, quorumMet, decided, winner } = pollOutcome(results, quorum);
   const lost = voters.size - cast;
-  const decided = quorumMet && winners.length === 1;
   const voterCodes = [...voters].sort(compareHouseCodes);
 
   return (
@@ -361,11 +359,31 @@ export default async function PollPage({ params }: PageProps<"/polls/[id]">) {
           </h2>
           <p>
             {decided
-              ? `La junta ejecuta la opción ${LETTERS[winners[0].option_position - 1]}: «${winners[0].title}». Si resultara imposible, publicará por qué y el tema volverá a votación.`
+              ? `La junta ejecuta la opción ${LETTERS[winner!.option_position - 1]}: «${winner!.title}». Si resultara imposible, publicará por qué y el tema volverá a votación.`
               : !quorumMet
                 ? "Sin quórum, el resultado no obliga a la junta. El tema vuelve a la junta, que puede llamar a votar de nuevo."
                 : "Hubo un empate. El tema vuelve a la junta, que puede llamar a votar de nuevo."}
           </p>
+        </section>
+
+        <section aria-labelledby="certificate" className="flex flex-col gap-3 rounded-md border border-line bg-surface p-5">
+          <h2 id="certificate" className="text-[20px] leading-[26px] font-bold">
+            Certificado de la votación
+          </h2>
+          <p>
+            Un PDF con el resultado, las casas que votaron, todos los comprobantes y las huellas. Guárdelo o compártalo: cada
+            copia fuera de la app es una prueba más de cómo cerró la votación.
+          </p>
+          {viewer.isBoard ? (
+            <p className="rounded-sm bg-sky-tint px-3 py-2 font-bold text-sky-ink">
+              Junta: envíelo hoy al grupo de WhatsApp de Verana.
+            </p>
+          ) : null}
+          <CertificateButton
+            pollId={id}
+            title={`Certificado de votación: ${issue.title}`}
+            fileName={certificateFileName(issue.title, poll.closed_at!)}
+          />
         </section>
       </div>
 
