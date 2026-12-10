@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { z } from "zod";
 import { ActionForm, SubmitButton } from "@/components/action-form";
@@ -199,7 +200,7 @@ export default async function PollPage({ params }: PageProps<"/polls/[id]">) {
             </h2>
             <p>
               Solo la junta, con el número de su casa. No se publican. La junta puede ajustar las opciones hasta que queden
-              fijas, y cada cambio queda en el registro público.
+              fijas, y cada cambio queda en el <Link href="/log">registro público</Link>.
             </p>
           </section>
         </aside>

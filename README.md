@@ -6,7 +6,7 @@ Plataforma de las 82 casas de Residencial Verana (Huehuetenango) para reportar p
 - Una casa, un voto. Se ve qué casas votaron, nunca qué votó cada una.
 - Código abierto, para que cualquiera pueda revisar cómo se cuentan los votos.
 
-> Estado: **paso 4 de la demo**. Hay entrada por código de casa, padrón para administración, el esquema completo con sus reglas de acceso y la página para reportar: mientras la casa escribe, ve problemas parecidos y puede sumarse con "A mí también"; la IA agrupa el reporte y quita nombres y números de casas. El ranking se actualiza en tiempo real. La junta ve qué casa hizo cada reporte, une y separa grupos, selecciona problemas y prepara las opciones de votación. Las casas comentan las opciones, votan con comprobante secreto y ven los resultados con la lista de comprobantes y la huella del cierre.
+> Estado: **paso 5 de la demo**. Hay entrada por código de casa, padrón para administración, el esquema completo con sus reglas de acceso y la página para reportar: mientras la casa escribe, ve problemas parecidos y puede sumarse con "A mí también"; la IA agrupa el reporte y quita nombres y números de casas. El ranking se actualiza en tiempo real. La junta ve qué casa hizo cada reporte, une y separa grupos, selecciona problemas y prepara las opciones de votación. Las casas comentan las opciones, votan con comprobante secreto y ven los resultados con la lista de comprobantes y la huella del cierre. Todo cambio queda en el registro público, que cualquier casa puede comprobar desde su teléfono.
 
 ## Cómo está hecho
 
@@ -39,7 +39,7 @@ npx supabase db reset   # migraciones + datos de ejemplo (supabase/seed.sql)
 npm run dev
 ```
 
-Los datos de ejemplo traen problemas de muestra, una cuenta de administración y códigos fijos para las casas E-11 y B-7 (de la junta); están al inicio de `supabase/seed.sql`. Sin `OPENAI_API_KEY` los reportes se guardan igual, pero sin agruparse.
+Los datos de ejemplo traen problemas de muestra, una cuenta de administración y códigos fijos para las casas E-11 y B-7 (de la junta); están al inicio de `supabase/seed.sql`. También traen el caso de demostración: ratificar los acuerdos 1 a 3 del acta del 25/11/2026. El acuerdo 1 (horario de la cancha) ya cerró y quedó decidido, el 2 (patinetas) está en votación y el 3 (parqueos a Q300) está en comentarios. Las fechas son relativas al momento del reset, así que la demo funciona cualquier día; E-11 y B-7 todavía no han votado ni comentado. Sin `OPENAI_API_KEY` los reportes se guardan igual, pero sin agruparse.
 
 ### Base de datos
 

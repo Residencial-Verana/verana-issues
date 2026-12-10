@@ -241,7 +241,7 @@ export default async function BoardIssuePage({ params }: PageProps<"/board/issue
           ) : null}
 
           <p className="text-[14px] leading-5 text-ink-muted">
-            Cada acción queda en el registro público, con fecha y hora.
+            Cada acción queda en el <Link href="/log">registro público</Link>, con fecha y hora.
           </p>
         </section>
 

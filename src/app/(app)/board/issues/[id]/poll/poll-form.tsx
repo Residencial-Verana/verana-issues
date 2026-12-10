@@ -130,7 +130,7 @@ export function PollForm({
               <h2 className="text-[20px] leading-[26px] font-bold">Publicado para comentarios</h2>
               <p>
                 Las casas pueden comentar hasta el {schedule.commentsClose}, y a esa hora las opciones quedan fijas y abre
-                la votación. Hasta entonces puede ajustarlas: cada cambio queda en el registro público.
+                la votación. Hasta entonces puede ajustarlas: cada cambio queda en el <Link href="/log">registro público</Link>.
               </p>
               {state.message ? <p className="font-bold">{state.message}</p> : null}
               {pollId ? (
@@ -147,7 +147,7 @@ export function PollForm({
         <form onSubmit={submit} className="flex flex-col gap-5 rounded-md border border-line bg-surface p-5">
           <input type="hidden" name="issueId" value={issueId} />
           {/* Disabled fieldsets send nothing; once the vote opens the form is only for reading. */}
-          <fieldset disabled={locked || pending} className="flex flex-col gap-5">
+          <fieldset disabled={locked || pending} className="flex min-w-0 flex-col gap-5">
             <div className="flex flex-col gap-2">
               <label htmlFor="question" className="text-[15px] leading-5 font-bold">
                 Pregunta
@@ -164,13 +164,14 @@ export function PollForm({
               />
             </div>
 
-            <fieldset className="flex flex-col gap-3">
+            <fieldset className="flex min-w-0 flex-col gap-3">
               <legend className="mb-1 text-[20px] leading-[26px] font-bold">
                 Opciones <span className="text-[15px] font-normal text-ink-muted">({filled.length} de 4)</span>
               </legend>
               {options.map((option, i) => (
-                <div key={option.key} className="flex flex-col gap-2.5 rounded-md border border-line-strong p-3.5">
-                  <div className="flex items-center gap-3">
+                <div key={option.key} className="@container flex flex-col gap-2.5 rounded-md border border-line-strong p-3.5">
+                  {/* In a narrow card the title gets its own full-width line, below the letter and "Quitar". */}
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
                     <span className="font-mono font-bold">{LETTERS[i]}</span>
                     <input
                       name="option_title"
@@ -178,12 +179,12 @@ export function PollForm({
                       maxLength={160}
                       value={option.title}
                       onChange={(event) => update(option.key, { title: event.target.value })}
-                      className={`min-h-11 min-w-0 flex-auto font-bold ${input}`}
+                      className={`min-h-11 min-w-0 flex-auto font-bold @max-xs:order-1 @max-xs:basis-full ${input}`}
                     />
                     <button
                       type="button"
                       onClick={() => setOptions((list) => list.filter((o) => o.key !== option.key))}
-                      className="min-h-11 flex-none px-3 text-[15px] font-bold text-ink-muted hover:text-ink"
+                      className="min-h-11 flex-none px-3 text-[15px] font-bold text-ink-muted hover:text-ink @max-xs:ml-auto"
                     >
                       Quitar
                     </button>
@@ -260,7 +261,7 @@ export function PollForm({
               )}
             </div>
 
-            <fieldset className="flex flex-col gap-1">
+            <fieldset className="flex min-w-0 flex-col gap-1">
               <legend className="mb-2 text-[20px] leading-[26px] font-bold">Antes de publicar</legend>
               {CHECKS.map((check) => (
                 <label key={check.id} className="flex min-h-11 cursor-pointer items-center gap-3">

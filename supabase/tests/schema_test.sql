@@ -334,4 +334,25 @@ select pg_temp.check(
   'without quorum the issue goes back to the junta');
 reset role;
 
+-- ---------------------------------------------------------------------------
+-- Step 5: the public log
+-- ---------------------------------------------------------------------------
+
+select pg_temp.check(
+  (select details ? 'poll_id' and details ? 'issue_id' from public.audit_log
+    where action = 'poll.status_changed' order by id desc limit 1),
+  'poll status changes name the poll and the issue');
+-- A different session time zone must not change how hashes are made or served.
+set timezone = 'America/Guatemala';
+select public.log_event('Sistema', 'test.timezone', '{}');
+set role authenticated;
+select pg_temp.check(
+  (select bool_and(hash = encode(extensions.digest(prev_hash || '|' || at || '|' || actor || '|' || action || '|' || details, 'sha256'), 'hex'))
+          and bool_and(prev_hash = previous)
+   from (select c.*, coalesce(lag(c.hash) over (order by c.id), repeat('0', 64)) as previous from public.audit_chain() c) chain),
+  'audit_chain() serves the exact text each hash was made from');
+reset role;
+reset timezone;
+select pg_temp.check(not has_function_privilege('anon', 'public.audit_chain()', 'execute'), 'signed-out visitors cannot read the log');
+
 \echo 'All schema tests passed.'

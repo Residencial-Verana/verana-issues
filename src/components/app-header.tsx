@@ -20,7 +20,7 @@ export function AppHeader({ viewer }: { viewer: Viewer }) {
         <div className="flex flex-auto items-center gap-3">
           <Link
             href="/"
-            className="font-display text-[18px] leading-6 font-semibold tracking-[0.28em] text-ink no-underline hover:text-ink"
+            className="inline-flex min-h-11 items-center font-display text-[18px] leading-6 font-semibold tracking-[0.28em] text-ink no-underline hover:text-ink"
           >
             VERANA
           </Link>

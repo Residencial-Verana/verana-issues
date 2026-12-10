@@ -80,7 +80,13 @@ export function RosterTable({ houses }: { houses: RosterHouse[] }) {
         </section>
       ) : null}
 
-      <div className="overflow-x-auto rounded-md border border-line bg-surface print:hidden">
+      {/* relative: the sr-only text in the cells is absolutely positioned and would otherwise escape the scroller and widen the page. */}
+      <div
+        role="region"
+        aria-label="Casas del padrón"
+        tabIndex={0}
+        className="relative overflow-x-auto rounded-md border border-line bg-surface print:hidden"
+      >
         <table className="w-full min-w-[560px] border-collapse text-left">
           <thead>
             <tr className="border-b border-line text-[14px] leading-5 text-ink-muted">

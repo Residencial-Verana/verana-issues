@@ -171,7 +171,7 @@ export function ReportForm({ houseCode }: { houseCode: string }) {
           />
         </div>
 
-        <fieldset className="flex flex-col gap-2">
+        <fieldset className="flex min-w-0 flex-col gap-2">
           <legend className="mb-2 text-[15px] leading-5 font-bold">¿Cuánto le afecta?</legend>
           <div className="flex flex-wrap gap-2">
             {IMPACTS.map((level) => (

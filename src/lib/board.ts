@@ -21,7 +21,7 @@ export function joinedCode(houses: unknown): string {
   return (row as { code?: string } | null)?.code ?? "?";
 }
 
-const STATUS_WORDS: Record<string, string> = {
+export const STATUS_WORDS: Record<string, string> = {
   reported: "reportado",
   ranked: "en ranking",
   selected: "seleccionado",

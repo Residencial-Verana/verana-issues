@@ -40,6 +40,17 @@
   }
 }
 
+/* Stops scrolling over the backdrop or inside the dialog from scrolling the page behind it.
+   Never lock scroll on html/body: that removes the scrollbar and shifts the layout. */
+dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
 .skip-link {
   position: absolute;
   left: 16px;

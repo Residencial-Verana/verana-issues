@@ -41,8 +41,10 @@ export function VoteForm({
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
   const [receipt, setReceipt] = useState("");
-  const [copied, setCopied] = useState(false);
+  const [copyNote, setCopyNote] = useState("");
+  const copyTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const dialog = useRef<HTMLDialogElement>(null);
+  const review = useRef<HTMLButtonElement>(null);
   const done = useRef<HTMLHeadingElement>(null);
   const picked = options.find((o) => o.id === choice);
 
@@ -85,13 +87,20 @@ export function VoteForm({
   }
 
   async function copy() {
+    let note = "Copiado";
     try {
       await navigator.clipboard.writeText(receipt);
-      setCopied(true);
     } catch {
-      setCopied(false);
+      note = "No se pudo copiar. Anótelo a mano.";
     }
+    // Empty first, so copying twice is announced twice; then clear it so no stale "Copiado" stays.
+    clearTimeout(copyTimer.current);
+    setCopyNote("");
+    requestAnimationFrame(() => setCopyNote(note));
+    copyTimer.current = setTimeout(() => setCopyNote(""), 3000);
   }
+
+  useEffect(() => () => clearTimeout(copyTimer.current), []);
 
   if (receipt) {
     const share = `Ya votó la Casa ${houseCode} en Verana sobre «${title}». La votación cierra el ${closesLabel}.`;
@@ -112,17 +121,20 @@ export function VoteForm({
           </h2>
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-md bg-sunken p-4">
             <span className="font-mono text-[28px] leading-[34px] font-bold tracking-[0.08em]">{receipt}</span>
-            <button
-              type="button"
-              onClick={copy}
-              className="min-h-12 rounded-md border-2 border-terracotta bg-surface px-5 text-[15px] font-bold text-terracotta"
-            >
-              {copied ? "Copiado" : "Copiar"}
-            </button>
+            <span className="flex flex-wrap items-center gap-3">
+              {/* The status sits outside the button: a live region inside a button is not reliably read. */}
+              <span role="status" className="text-[15px] font-bold text-olive">
+                {copyNote}
+              </span>
+              <button
+                type="button"
+                onClick={copy}
+                className="min-h-12 rounded-md border-2 border-terracotta bg-surface px-5 text-[15px] font-bold text-terracotta"
+              >
+                Copiar
+              </button>
+            </span>
           </div>
-          <p aria-live="polite" className="sr-only">
-            {copied ? "Copiado" : ""}
-          </p>
           <p>
             Guárdelo para verificar su voto al cierre: ese día se publica la lista de todos los comprobantes con la opción de
             cada uno. <strong>Solo se muestra esta vez.</strong>
@@ -181,11 +193,14 @@ export function VoteForm({
       <form
         onSubmit={(event) => {
           event.preventDefault();
-          if (choice) dialog.current?.showModal();
+          if (!choice) return;
+          dialog.current?.showModal();
+          // React's autoFocus does not write the HTML attribute, so start on the safe action by hand.
+          review.current?.focus();
         }}
         className="flex flex-col gap-4 rounded-md border border-line bg-surface p-5"
       >
-        <fieldset className="flex flex-col gap-3">
+        <fieldset className="flex min-w-0 flex-col gap-3">
           <legend className="mb-1 text-[20px] leading-[26px] font-bold">{question}</legend>
           {options.map((option) => (
             <label
@@ -235,16 +250,15 @@ export function VoteForm({
       {/* showModal() makes the rest of the page inert (focus stays inside) and Esc closes it. */}
       <dialog
         ref={dialog}
-        role="alertdialog"
         aria-labelledby="confirm-title"
         aria-describedby="confirm-text"
         onCancel={(event) => sending && event.preventDefault()}
         className="m-auto w-[calc(100%-32px)] max-w-[440px] rounded-md bg-surface p-6 text-ink backdrop:bg-[rgb(43_42_44/0.55)]"
       >
         <div className="flex flex-col gap-4">
-          <h2 id="confirm-title" className="text-[20px] leading-[26px] font-bold">
+          <h1 id="confirm-title" className="text-[20px] leading-[26px] font-bold">
             ¿Confirma su voto por la opción {picked?.letter}?
-          </h2>
+          </h1>
           <p className="font-bold">{picked?.title}</p>
           <p id="confirm-text" className="text-ink-muted">
             Una vez emitido no se puede cambiar. Nadie, ni la junta, podrá ver qué eligió su casa.
@@ -262,7 +276,7 @@ export function VoteForm({
               type="button"
               onClick={() => dialog.current?.close()}
               disabled={sending}
-              autoFocus
+              ref={review}
               className="min-h-12 rounded-md border border-line-strong bg-surface px-5 text-[15px] font-bold"
             >
               Revisar
