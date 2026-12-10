@@ -46,3 +46,9 @@ export async function requireStaff(): Promise<Viewer> {
   if (!viewer.isStaff) redirect("/");
   return viewer;
 }
+
+export async function requireBoard(): Promise<Viewer> {
+  const viewer = await requireViewer();
+  if (!viewer.isBoard) redirect("/");
+  return viewer;
+}

@@ -17,3 +17,8 @@ grant usage on schema public, auth, extensions to anon, authenticated, service_r
 grant execute on function auth.uid() to anon, authenticated;
 alter default privileges in schema public grant select, insert, update, delete on tables to anon, authenticated;
 alter default privileges in schema public grant execute on functions to anon, authenticated;
+-- Realtime broadcast: the stub records what would be sent.
+create schema realtime;
+create table realtime.sent (event text, topic text, private boolean);
+create function realtime.send(payload jsonb, event text, topic text, private boolean default true) returns void
+language sql as $$ insert into realtime.sent values (event, topic, private) $$;

@@ -3,13 +3,10 @@
 import Link from "next/link";
 import { useActionState, useEffect, useState, useTransition } from "react";
 import type { SimilarIssue } from "@/app/api/issues/similar/route";
+import { IMPACT_LABELS } from "@/lib/board";
 import { setEndorsement, submitReport, type ReportState } from "./actions";
 
-const IMPACTS = [
-  { id: "bother", label: "Me incomoda" },
-  { id: "home", label: "Afecta a mi casa" },
-  { id: "urgent", label: "Es urgente o peligroso" },
-] as const;
+const IMPACTS = Object.entries(IMPACT_LABELS).map(([id, label]) => ({ id, label }));
 
 /** Suggestions start once the text says something. */
 const SUGGEST_FROM = 15;

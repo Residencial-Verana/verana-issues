@@ -6,7 +6,7 @@ Plataforma de las 82 casas de Residencial Verana (Huehuetenango) para reportar p
 - Una casa, un voto. Se ve qué casas votaron, nunca qué votó cada una.
 - Código abierto, para que cualquiera pueda revisar cómo se cuentan los votos.
 
-> Estado: **paso 2 de la demo**. Hay entrada por código de casa, padrón para administración, el esquema completo con sus reglas de acceso y la página para reportar: mientras la casa escribe, ve problemas parecidos y puede sumarse con "A mí también"; la IA agrupa el reporte y quita nombres y números de casas. Votaciones y la vista de la junta vienen en los siguientes pasos.
+> Estado: **paso 3 de la demo**. Hay entrada por código de casa, padrón para administración, el esquema completo con sus reglas de acceso y la página para reportar: mientras la casa escribe, ve problemas parecidos y puede sumarse con "A mí también"; la IA agrupa el reporte y quita nombres y números de casas. El ranking se actualiza en tiempo real. La junta ve qué casa hizo cada reporte, une y separa grupos, selecciona problemas y prepara las opciones de votación. La votación viene en el siguiente paso.
 
 ## Cómo está hecho
 

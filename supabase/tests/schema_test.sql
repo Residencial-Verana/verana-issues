@@ -161,4 +161,99 @@ select pg_temp.check(
      'bother', null, null, null, null, false, false) ->> 'issue_id') is null),
   'without an AI result the report is kept without an issue');
 
+-- Step 3: live ranking and the junta's tools.
+select pg_temp.check(
+  (select status = 'ranked' and urgent = 1 from public.issue_ranking where title = 'Basura acumulada en la entrada'),
+  'the ranking shows reported issues as ranked and counts urgent houses');
+select pg_temp.check(
+  (select houses = 0 and reports = 0 from public.issue_counts c join public.issues i using (id) where i.title like 'Lámparas%'),
+  'issue_counts covers issues below the ranking threshold');
+select pg_temp.check(
+  exists (select 1 from realtime.sent where topic = 'ranking' and event = 'changed' and not private),
+  'report changes are broadcast on the public ranking topic');
+
+set role authenticated;
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000000e1', false);
+select pg_temp.fails(
+  $$select public.move_reports(array(select id from public.reports), null, 'Problema inventado')$$,
+  'a house outside the board cannot move reports');
+select pg_temp.fails(
+  $$select public.merge_issues((select id from public.issues where title like 'Lámparas%'), (select id from public.issues where title = 'Basura acumulada en la entrada'))$$,
+  'a house outside the board cannot merge issues');
+
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000000b7', false);
+update public.reports set issue_id = null where body like 'También%';
+delete from public.issues where title like 'Lámparas%';
+select pg_temp.fails(
+  $$insert into public.issue_digests (issue_id, reports_key) select id, 'x' from public.issues limit 1$$,
+  'the board cannot write the AI digest');
+reset role;
+select pg_temp.check(
+  exists (select 1 from public.reports where body like 'También%' and issue_id is not null),
+  'the board cannot move reports without the logged functions');
+select pg_temp.check(exists (select 1 from public.issues where title like 'Lámparas%'), 'the board cannot delete issues directly');
+
+set role authenticated;
+select public.move_reports(array(select id from public.reports where issue_id is null), null, 'Reportes sueltos');
+select pg_temp.check(
+  (select i.title from public.reports r join public.issues i on i.id = r.issue_id where r.body like 'Reporte que la IA%') = 'Reportes sueltos',
+  'the board places a report without an issue in a new issue');
+select public.move_reports(
+  array(select id from public.reports where body like 'También%'), (select id from public.issues where title like 'Lámparas%'), null);
+select pg_temp.check(
+  public.issue_houses((select id from public.issues where title = 'Basura acumulada en la entrada')) = 1
+  and public.issue_houses((select id from public.issues where title like 'Lámparas%')) = 1,
+  'splitting moves a report and its house to another issue');
+select public.merge_issues((select id from public.issues where title = 'Reportes sueltos'), (select id from public.issues where title like 'Lámparas%'));
+select pg_temp.check(
+  not exists (select 1 from public.issues where title = 'Reportes sueltos')
+  and (select count(*) from public.reports r join public.issues i on i.id = r.issue_id where i.title like 'Lámparas%') = 2,
+  'merging moves the reports and deletes the merged issue');
+select public.move_reports(
+  array(select r.id from public.reports r join public.issues i on i.id = r.issue_id where i.title = 'Basura acumulada en la entrada'),
+  (select id from public.issues where title like 'Lámparas%'), null);
+select pg_temp.check(
+  not exists (select 1 from public.issues where title = 'Basura acumulada en la entrada'),
+  'an issue left without houses is deleted');
+select pg_temp.fails(
+  $$select public.merge_issues('11111111-1111-1111-1111-111111111111', (select id from public.issues where title like 'Lámparas%'))$$,
+  'an issue that went to a vote cannot be merged');
+
+reset role;
+select pg_temp.check(
+  (select count(*) from public.audit_log where action in ('issue.merged', 'reports.moved') and actor = 'Casa B-7') = 4
+  and not exists (select 1 from public.audit_log where action in ('issue.merged', 'reports.moved', 'issue.created')
+                  and (details::text like '%E-11%' or details::text like '%A-2%')),
+  'regrouping is logged with the junta house, never the reporting houses');
+select pg_temp.check(
+  (select count(*) from public.issue_log((select id from public.issues where title like 'Lámparas%'))) = 3,
+  'issue_log lists the history of an issue');
+
+set role authenticated;
+update public.issues set status = 'selected' where title like 'Lámparas%';
+insert into public.polls (id, issue_id, question) select '44444444-4444-4444-4444-444444444444', id, '¿Qué hacemos con las lámparas?'
+from public.issues where title like 'Lámparas%';
+select pg_temp.fails($$select public.publish_poll('44444444-4444-4444-4444-444444444444')$$, 'a poll needs two options to be published');
+insert into public.poll_options (poll_id, position, title) values
+  ('44444444-4444-4444-4444-444444444444', 1, 'Cambiar todas las lámparas'),
+  ('44444444-4444-4444-4444-444444444444', 2, 'Cambiar solo las dañadas');
+select public.publish_poll('44444444-4444-4444-4444-444444444444');
+select pg_temp.check(
+  (select status = 'comments' and closes_at - opens_at = interval '3 days' and opens_at = comments_close_at
+     and (comments_close_at at time zone 'America/Guatemala')::time = '20:00'
+     and comments_close_at > now() + interval '1 day'
+   from public.polls where id = '44444444-4444-4444-4444-444444444444'),
+  'publishing opens 2 days of comments until 8 p. m., then 3 days of voting');
+select pg_temp.check((select status from public.issues where title like 'Lámparas%') = 'in_comments', 'publishing moves the issue to comments');
+select pg_temp.fails(
+  $$insert into public.poll_options (poll_id, position, title) values ('44444444-4444-4444-4444-444444444444', 3, 'Otra')$$,
+  'options change only in a draft');
+select pg_temp.fails(
+  $$insert into public.polls (issue_id, question) select id, 'Otra pregunta igual' from public.issues where title like 'Lámparas%'$$,
+  'an issue has one live poll at a time');
+select pg_temp.fails(
+  $$select public.move_reports(array(select r.id from public.reports r join public.issues i on i.id = r.issue_id where i.title like 'Lámparas%'), null, 'Otro')$$,
+  'reports of an issue in comments cannot move');
+reset role;
+
 \echo 'All schema tests passed.'
