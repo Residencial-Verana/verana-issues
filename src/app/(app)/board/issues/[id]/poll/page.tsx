@@ -3,7 +3,9 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { z } from "zod";
 import { getDigest } from "@/lib/digest-store";
-import { formatLong, pollSchedule } from "@/lib/dates";
+import { HouseTag } from "@/components/house-tag";
+import { joinedCode } from "@/lib/board";
+import { formatLong, formatWhen, pollSchedule } from "@/lib/dates";
 import { createClient } from "@/lib/supabase/server";
 import { PollForm } from "./poll-form";
 
@@ -14,11 +16,12 @@ export default async function PollSetupPage({ params }: PageProps<"/board/issues
   if (!z.guid().safeParse(id).success) notFound();
 
   const supabase = await createClient();
+  await supabase.rpc("advance_polls");
   const [{ data: issue }, { data: poll }, { count: activeHouses }] = await Promise.all([
     supabase.from("issues").select("id, title, summary, status").eq("id", id).maybeSingle(),
     supabase
       .from("polls")
-      .select("id, question, status, comments_close_at, closes_at, poll_options(position, title, detail)")
+      .select("id, question, status, comments_close_at, closes_at, quorum, poll_options(position, title, detail)")
       .eq("issue_id", id)
       .in("status", ["draft", "comments", "open"])
       .maybeSingle(),
@@ -36,12 +39,22 @@ export default async function PollSetupPage({ params }: PageProps<"/board/issues
       <div className="flex max-w-[640px] flex-col gap-3">
         {back}
         <h1 className="font-display text-[36px] leading-[42px] font-semibold">Preparar la votación</h1>
-        <p>Primero seleccione el problema para resolverlo. Después podrá preparar las opciones.</p>
+        <p>
+          {issue.status === "reported" || issue.status === "ranked"
+            ? "Primero seleccione el problema para resolverlo. Después podrá preparar las opciones."
+            : "La votación de este problema ya cerró. Sus resultados están en Votaciones."}
+        </p>
       </div>
     );
   }
 
-  const digest = await getDigest(issue);
+  const [digest, { data: commentRows }] = await Promise.all([
+    getDigest(issue),
+    poll && poll.status !== "draft"
+      ? supabase.from("poll_comments").select("id, body, created_at, houses(code)").eq("poll_id", poll.id).order("created_at")
+      : Promise.resolve({ data: [] }),
+  ]);
+  const comments = commentRows ?? [];
   const options = ((poll?.poll_options ?? []) as { position: number; title: string; detail: string }[])
     .sort((a, b) => a.position - b.position)
     .map(({ title, detail }) => ({ title, detail }));
@@ -61,8 +74,38 @@ export default async function PollSetupPage({ params }: PageProps<"/board/issues
         commentsClose: formatLong(published?.commentsClose ?? commentsClose),
         votingClose: formatLong(published?.votingClose ?? votingClose),
       }}
-      published={Boolean(published)}
-      quorum={Math.floor((activeHouses ?? 0) / 2) + 1}
+      stage={!poll || poll.status === "draft" ? "draft" : poll.status === "comments" ? "comments" : "locked"}
+      pollId={poll?.id}
+      quorum={poll?.quorum ?? Math.floor((activeHouses ?? 0) / 2) + 1}
+      comments={
+        published ? (
+          <section id="comments" aria-labelledby="comments-title" className="flex flex-col gap-3">
+            <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+              <h2 id="comments-title" className="text-[20px] leading-[26px] font-bold">
+                Comentarios de las casas
+              </h2>
+              <span className="text-[14px] leading-5 text-ink-muted">
+                {comments.length} · solo la junta los ve
+              </span>
+            </div>
+            {comments.length ? (
+              comments.map((comment) => (
+                <article key={comment.id} className="flex flex-col gap-2 rounded-md border border-line bg-surface p-4">
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+                    <HouseTag code={joinedCode(comment.houses)} />
+                    <span className="text-[14px] leading-5 text-ink-muted">{formatWhen(comment.created_at)}</span>
+                  </div>
+                  <p className="whitespace-pre-line">{comment.body}</p>
+                </article>
+              ))
+            ) : (
+              <p className="rounded-md border border-line bg-surface p-5 text-ink-muted">
+                Ninguna casa ha comentado todavía.
+              </p>
+            )}
+          </section>
+        ) : null
+      }
     />
   );
 }

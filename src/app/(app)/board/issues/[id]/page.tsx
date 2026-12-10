@@ -16,11 +16,22 @@ import { IssueDigest } from "./digest";
 
 export const metadata: Metadata = { title: "Junta: estudio de un problema" };
 
-type LogEntry = { id: number; at: string; actor: string; action: string; details: Record<string, unknown> };
-type Issue = { id: string; title: string; summary: string; status: IssueStatus; in_tension: boolean };
+type LogEntry = {
+  id: number;
+  at: string;
+  actor: string;
+  action: string;
+  details: Record<string, unknown>;
+};
+type Issue = {
+  id: string;
+  title: string;
+  summary: string;
+  status: IssueStatus;
+  in_tension: boolean;
+};
 
-const disclosure =
-  "group rounded-md border border-line-strong bg-surface [&_summary::-webkit-details-marker]:hidden";
+const disclosure = "group rounded-md border border-line-strong bg-surface [&_summary::-webkit-details-marker]:hidden";
 const disclosureSummary =
   "flex min-h-12 cursor-pointer list-none items-center justify-center px-5 text-[15px] font-bold";
 
@@ -29,15 +40,40 @@ export default async function BoardIssuePage({ params }: PageProps<"/board/issue
   if (!z.guid().safeParse(id).success) notFound();
 
   const supabase = await createClient();
-  const [{ data: issue }, { data: counts }, { data: ranking }, { data: reportRows }, { data: others }, { data: log }] =
-    await Promise.all([
-      supabase.from("issues").select("id, title, summary, status, in_tension").eq("id", id).maybeSingle<Issue>(),
-      supabase.from("issue_counts").select("houses, urgent, reports").eq("id", id).maybeSingle(),
-      supabase.from("issue_ranking").select("id").order("houses", { ascending: false }).order("urgent", { ascending: false }),
-      supabase.from("reports").select(REPORT_COLUMNS).eq("issue_id", id).order("created_at", { ascending: false }).limit(500),
-      supabase.from("issues").select("id, title").in("status", REGROUPABLE).neq("id", id).order("title").limit(500),
-      supabase.rpc("issue_log", { p_issue: id }),
-    ]);
+  await supabase.rpc("advance_polls");
+  const [
+    { data: issue },
+    { data: counts },
+    { data: ranking },
+    { data: reportRows },
+    { data: others },
+    { data: log },
+    { data: lastPoll },
+  ] = await Promise.all([
+    supabase.from("issues").select("id, title, summary, status, in_tension").eq("id", id).maybeSingle<Issue>(),
+    supabase.from("issue_counts").select("houses, urgent, reports").eq("id", id).maybeSingle(),
+    supabase
+      .from("issue_ranking")
+      .select("id")
+      .order("houses", { ascending: false })
+      .order("urgent", { ascending: false }),
+    supabase
+      .from("reports")
+      .select(REPORT_COLUMNS)
+      .eq("issue_id", id)
+      .order("created_at", { ascending: false })
+      .limit(500),
+    supabase.from("issues").select("id, title").in("status", REGROUPABLE).neq("id", id).order("title").limit(500),
+    supabase.rpc("issue_log", { p_issue: id }),
+    supabase
+      .from("polls")
+      .select("id, status")
+      .eq("issue_id", id)
+      .neq("status", "draft")
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle(),
+  ]);
   if (!issue) notFound();
 
   const houses = counts?.houses ?? 0;
@@ -65,7 +101,9 @@ export default async function BoardIssuePage({ params }: PageProps<"/board/issue
                 {urgent} {urgent === 1 ? "casa dice" : "casas dicen"} que es urgente
               </span>
             ) : null}
-            {issue.in_tension ? <span className="text-[14px] leading-5 text-sky-ink">Hay posturas opuestas</span> : null}
+            {issue.in_tension ? (
+              <span className="text-[14px] leading-5 text-sky-ink">Hay posturas opuestas</span>
+            ) : null}
           </div>
           <h1 className="font-display text-[36px] leading-[42px] font-semibold text-balance">{issue.title}</h1>
         </div>
@@ -94,7 +132,13 @@ export default async function BoardIssuePage({ params }: PageProps<"/board/issue
             <ReportCard key={report.id} report={report}>
               {regroupable ? (
                 <label className="flex min-h-11 cursor-pointer items-center gap-3 self-start text-[15px]">
-                  <input type="checkbox" name="report" value={report.id} form="split-form" className="size-5 accent-terracotta" />
+                  <input
+                    type="checkbox"
+                    name="report"
+                    value={report.id}
+                    form="split-form"
+                    className="size-5 accent-terracotta"
+                  />
                   Marcar para mover a otro problema
                 </label>
               ) : null}
@@ -119,10 +163,18 @@ export default async function BoardIssuePage({ params }: PageProps<"/board/issue
           ) : null}
           {issue.status === "in_comments" ? (
             <Link
-              href={`/board/issues/${id}/poll`}
+              href={`/board/issues/${id}/poll#comments`}
+              className="flex min-h-12 items-center justify-center rounded-md bg-terracotta px-5 text-[15px] font-bold text-surface no-underline hover:bg-terracotta-strong hover:text-surface"
+            >
+              Ver comentarios
+            </Link>
+          ) : null}
+          {lastPoll && issue.status !== "in_comments" ? (
+            <Link
+              href={`/polls/${lastPoll.id}`}
               className="flex min-h-12 items-center justify-center rounded-md border-2 border-terracotta px-5 text-[15px] font-bold no-underline"
             >
-              Ver opciones publicadas
+              {lastPoll.status === "open" ? "Ver la votación" : "Ver resultados de la votación"}
             </Link>
           ) : null}
           {regroupable ? (
@@ -188,7 +240,9 @@ export default async function BoardIssuePage({ params }: PageProps<"/board/issue
             </details>
           ) : null}
 
-          <p className="text-[14px] leading-5 text-ink-muted">Cada acción queda en el registro público, con fecha y hora.</p>
+          <p className="text-[14px] leading-5 text-ink-muted">
+            Cada acción queda en el registro público, con fecha y hora.
+          </p>
         </section>
 
         <section aria-labelledby="log" className="flex flex-col gap-3 border-t border-line pt-5">

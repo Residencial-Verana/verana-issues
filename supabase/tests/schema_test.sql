@@ -81,7 +81,8 @@ select public.cast_ballot('22222222-2222-2222-2222-222222222222', '33333333-3333
 select pg_temp.fails($$select public.cast_ballot('22222222-2222-2222-2222-222222222222', '33333333-3333-3333-3333-333333333332', 'H2-KX7R')$$, 'a house votes only once');
 select pg_temp.fails($$insert into public.ballots (poll_id, option_id, receipt) values ('22222222-2222-2222-2222-222222222222', '33333333-3333-3333-3333-333333333332', 'Q4-T8WN')$$, 'ballots cannot be inserted directly');
 select pg_temp.check((select count(*) from public.poll_participation) = 1, 'participation is public');
-select pg_temp.check((select count(*) from public.ballots) = 0, 'ballots stay hidden while the poll is open');
+select pg_temp.check((select count(*) from public.poll_receipts('22222222-2222-2222-2222-222222222222')) = 0, 'receipts stay hidden while the poll is open');
+select pg_temp.fails($$select count(*) from public.ballots$$, 'ballots are never read directly (their order could link them to participation)');
 
 select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000000a2', false);
 select public.cast_ballot('22222222-2222-2222-2222-222222222222', '33333333-3333-3333-3333-333333333332', 'H2-KX7R');
@@ -103,7 +104,9 @@ select pg_temp.check(
 
 select public.close_poll('22222222-2222-2222-2222-222222222222');
 set role authenticated;
-select pg_temp.check((select count(*) from public.ballots) = 2, 'ballots are public after closing');
+select pg_temp.check(
+  (select array_agg(receipt) from public.poll_receipts('22222222-2222-2222-2222-222222222222')) = array['H2-KX7R', 'K7-M2QX'],
+  'receipts are public after closing, sorted by receipt');
 select pg_temp.check((select close_hash from public.polls) ~ '^[0-9a-f]{64}$', 'closing publishes a fingerprint');
 
 reset role;
@@ -254,6 +257,81 @@ select pg_temp.fails(
 select pg_temp.fails(
   $$select public.move_reports(array(select r.id from public.reports r join public.issues i on i.id = r.issue_id where i.title like 'Lámparas%'), null, 'Otro')$$,
   'reports of an issue in comments cannot move');
+reset role;
+
+-- Step 4: comments, voting on time, closing and results.
+set role authenticated;
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000000e1', false);
+insert into public.poll_comments (poll_id, house_id, body)
+values ('44444444-4444-4444-4444-444444444444', public.current_house_id(), 'Que también cambien las del parque.');
+select pg_temp.fails(
+  $$select public.edit_published_poll('44444444-4444-4444-4444-444444444444', 'Otra pregunta', '[{"title":"Uno"},{"title":"Dos"}]')$$,
+  'only the board edits a published poll');
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000000a2', false);
+select pg_temp.check((select count(*) from public.poll_comments) = 0, 'a house reads only its own comments');
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000000b7', false);
+select pg_temp.check((select count(*) from public.poll_comments) = 1, 'the board reads the comments');
+select public.edit_published_poll('44444444-4444-4444-4444-444444444444', '¿Qué hacemos con las lámparas de la calle?',
+  '[{"title":"Cambiar todas"},{"title":"Cambiar las dañadas"},{"title":"Lámparas solares","detail":"Un panel en cada poste"}]');
+select pg_temp.check(
+  (select count(*) from public.poll_options where poll_id = '44444444-4444-4444-4444-444444444444') = 3
+  and exists (select 1 from public.audit_log where action = 'poll.edited' and actor = 'Casa B-7'
+              and details -> 'options' ? 'Lámparas solares'),
+  'the board adjusts options during comments and the change is logged');
+
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000000e1', false);
+select public.advance_polls();
+select pg_temp.check(
+  (select status from public.polls where id = '44444444-4444-4444-4444-444444444444') = 'comments',
+  'advance_polls leaves a poll alone until its comments end');
+
+reset role;
+-- Comments end now; a low quorum so two votes are enough for this test.
+update public.polls set comments_close_at = now() - interval '1 minute', opens_at = now() - interval '1 minute',
+  quorum = 2, early_close_votes = 3
+where id = '44444444-4444-4444-4444-444444444444';
+truncate realtime.sent;
+set role authenticated;
+select public.advance_polls();
+select pg_temp.check(
+  (select status = 'open' and frozen_at is not null from public.polls where id = '44444444-4444-4444-4444-444444444444')
+  and (select status from public.issues where title like 'Lámparas%') = 'in_vote',
+  'when comments end the poll opens and the issue goes to a vote');
+select pg_temp.check(
+  exists (select 1 from public.audit_log where action = 'poll.status_changed' and details ->> 'to' = 'open' and actor = 'Sistema'),
+  'opening on time is logged as the system, not as the house whose page ran it');
+select pg_temp.fails(
+  $$select public.edit_published_poll('44444444-4444-4444-4444-444444444444', 'Otra pregunta', '[{"title":"Uno"},{"title":"Dos"}]')$$,
+  'options cannot change once the vote is open');
+
+select public.cast_ballot('44444444-4444-4444-4444-444444444444',
+  (select id from public.poll_options where poll_id = '44444444-4444-4444-4444-444444444444' and position = 1), 'AB-CDEF');
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000000a2', false);
+select public.cast_ballot('44444444-4444-4444-4444-444444444444',
+  (select id from public.poll_options where poll_id = '44444444-4444-4444-4444-444444444444' and position = 1), 'ZZ-2345');
+select pg_temp.check(
+  (select count(*) from public.poll_results('44444444-4444-4444-4444-444444444444')) = 0, 'results stay hidden while the poll is open');
+
+reset role;
+select pg_temp.check(exists (select 1 from realtime.sent where topic = 'polls' and not private), 'a vote updates the participation grid live');
+-- Time runs out (the rules are frozen, so the test moves the clock by hand).
+alter table public.polls disable trigger polls_freeze;
+update public.polls set closes_at = now() - interval '1 second' where id = '44444444-4444-4444-4444-444444444444';
+alter table public.polls enable trigger polls_freeze;
+set role authenticated;
+select public.advance_polls();
+select pg_temp.check(
+  (select status = 'closed' and close_hash ~ '^[0-9a-f]{64}$' from public.polls where id = '44444444-4444-4444-4444-444444444444'),
+  'a poll closes on time with a fingerprint');
+select pg_temp.check(
+  (select array_agg(votes order by option_position) from public.poll_results('44444444-4444-4444-4444-444444444444')) = array[2, 0, 0],
+  'results count the votes per option after closing');
+select pg_temp.check(
+  (select status from public.issues where title like 'Lámparas%') = 'decided',
+  'with quorum and a single winner the issue is decided');
+select pg_temp.check(
+  (select status from public.issues where id = '11111111-1111-1111-1111-111111111111') = 'selected',
+  'without quorum the issue goes back to the junta');
 reset role;
 
 \echo 'All schema tests passed.'

@@ -89,7 +89,7 @@ const CHECKS = ["feasible", "distinct", "names", "neutral"] as const;
 
 const PollInput = z.object({
   issueId: Id,
-  intent: z.enum(["save", "publish"]),
+  intent: z.enum(["save", "publish", "edit"]),
   question: z.string().trim().min(5, "Escriba la pregunta (al menos 5 letras).").max(200, "La pregunta es muy larga: use 200 letras o menos."),
   options: z
     .array(
@@ -120,14 +120,29 @@ export async function savePoll(_prev: PollState, formData: FormData): Promise<Po
   if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Revise la votación." };
   const { issueId, intent, question, options, checks } = parsed.data;
 
-  if (intent === "publish") {
-    if (options.length < 2) return { error: "Para publicar se necesitan al menos 2 opciones." };
+  if (intent !== "save") {
+    if (options.length < 2) return { error: "La votación necesita al menos 2 opciones." };
     if (CHECKS.some((check) => !checks.includes(check))) return { error: "Marque la lista de revisión antes de publicar." };
     const loaded = loadedWords([question, ...options.flatMap((o) => [o.title, o.detail])].join("\n"));
     if (loaded.length) return { error: `Quite las palabras que inclinan el voto: ${loaded.join(", ")}.` };
   }
 
   const supabase = await createClient();
+
+  if (intent === "edit") {
+    const { data: live } = await supabase
+      .from("polls")
+      .select("id")
+      .eq("issue_id", issueId)
+      .eq("status", "comments")
+      .maybeSingle();
+    if (!live) return { error: "Las opciones ya quedaron fijas." };
+    const { error } = await supabase.rpc("edit_published_poll", { p_poll: live.id, p_question: question, p_options: options });
+    if (error) return { error: "No se pudieron guardar los cambios. Recargue la página e intente de nuevo." };
+    revalidatePath("/", "layout");
+    return { savedAt: Date.now(), message: "Cambios guardados. Quedaron en el registro público." };
+  }
+
   const { data: issue } = await supabase.from("issues").select("status").eq("id", issueId).maybeSingle();
   if (issue?.status !== "selected") return { error: "Solo se preparan votaciones de problemas seleccionados." };
 

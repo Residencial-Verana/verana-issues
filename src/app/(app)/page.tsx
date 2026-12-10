@@ -1,13 +1,18 @@
 import Link from "next/link";
+import { LiveRefresh } from "@/components/live-refresh";
 import { getViewer } from "@/lib/auth";
 import { TOTAL_HOUSES } from "@/lib/houses";
+import { advancePolls, listPolls } from "@/lib/polls";
 import { createClient } from "@/lib/supabase/server";
+import { ClosedPollItem, LivePollCard } from "./polls/poll-card";
 import { RankingList, type RankedIssue } from "./ranking-list";
 
 export default async function HomePage() {
   const supabase = await createClient();
-  const [viewer, { data, error }] = await Promise.all([
-    getViewer(),
+  await advancePolls(supabase);
+  const viewer = await getViewer();
+  const [{ live, closed, turnout, mine }, { data, error }] = await Promise.all([
+    listPolls(supabase, viewer?.house?.id ?? null, 1),
     supabase
       .from("issue_ranking")
       .select("id, title, summary, status, in_tension, houses, urgent")
@@ -29,6 +34,11 @@ export default async function HomePage() {
             Problemas que reportan 2 casas o más, ordenados por cuántas casas los comparten. Se actualiza en tiempo real.
           </p>
         </div>
+
+        {live.length ? <LiveRefresh topic="polls" /> : null}
+        {live.map((poll) => (
+          <LivePollCard key={poll.id} poll={poll} voted={turnout.get(poll.id) ?? 0} houseVoted={mine.has(poll.id)} />
+        ))}
 
         <section aria-labelledby="ranking" className="flex flex-col gap-3">
           <h2 id="ranking" className="text-[20px] leading-[26px] font-bold">
@@ -69,6 +79,14 @@ export default async function HomePage() {
             <li>Las casas votan: una casa, un voto. La junta ejecuta lo que gane.</li>
           </ol>
         </section>
+        {closed[0] ? (
+          <section aria-labelledby="decisions" className="flex flex-col gap-3 border-t border-line pt-5">
+            <h2 id="decisions" className="text-[20px] leading-[26px] font-bold">
+              Última votación
+            </h2>
+            <ClosedPollItem poll={closed[0]} voted={turnout.get(closed[0].id) ?? 0} />
+          </section>
+        ) : null}
       </aside>
     </div>
   );

@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { startTransition, useActionState, useState, type FormEvent, type ReactNode } from "react";
 import { loadedWords } from "@/lib/neutrality";
 import { savePoll, type PollState } from "../../../actions";
@@ -24,8 +25,10 @@ export function PollForm({
   initialOptions,
   suggestions,
   schedule,
-  published,
+  stage,
+  pollId,
   quorum,
+  comments,
 }: {
   back: ReactNode;
   issueId: string;
@@ -33,9 +36,14 @@ export function PollForm({
   initialOptions: { title: string; detail: string }[];
   suggestions: { text: string; houses: number }[];
   schedule: { commentsClose: string; votingClose: string };
-  published: boolean;
+  /** draft: private to the junta; comments: published, still editable (logged); locked: the vote opened. */
+  stage: "draft" | "comments" | "locked";
+  pollId?: string;
   quorum: number;
+  comments: ReactNode;
 }) {
+  const published = stage !== "draft";
+  const locked = stage === "locked";
   const [question, setQuestion] = useState(initialQuestion);
   const [options, setOptions] = useState<Option[]>(() => {
     const start = initialOptions.length ? initialOptions : [{ title: "", detail: "" }, { title: "", detail: "" }];
@@ -52,7 +60,7 @@ export function PollForm({
   const loadedInQuestion = loadedWords(question);
   const flagged = loadedByOption.flatMap((words, i) => (words.length ? [LETTERS[i]] : []));
   const canPublish =
-    !published &&
+    !locked &&
     filled.length >= 2 &&
     CHECKS.every((check) => checks.includes(check.id)) &&
     flagged.length === 0 &&
@@ -91,7 +99,7 @@ export function PollForm({
 
         <ol aria-label="Etapas" className="flex flex-wrap gap-2">
           {["1. Opciones", "2. Comentarios · 2 días", "3. Votación · 3 días"].map((step, i) => {
-            const current = published ? i === 1 : i === 0;
+            const current = i === (locked ? 2 : published ? 1 : 0);
             return (
               <li
                 key={step}
@@ -107,13 +115,29 @@ export function PollForm({
         </ol>
 
         <div role="status" className="contents">
-          {published ? (
+          {locked ? (
+            <section className="flex flex-col gap-2 rounded-md bg-orange-tint p-5 text-terracotta">
+              <h2 className="text-[20px] leading-[26px] font-bold">La votación está abierta</h2>
+              <p>Las opciones quedaron fijas. Se vota hasta el {schedule.votingClose}.</p>
+              {pollId ? (
+                <Link href={`/polls/${pollId}`} className="inline-flex min-h-11 items-center self-start font-bold text-terracotta">
+                  Ver la votación
+                </Link>
+              ) : null}
+            </section>
+          ) : published ? (
             <section className="flex flex-col gap-2 rounded-md bg-lime-tint p-5 text-olive">
               <h2 className="text-[20px] leading-[26px] font-bold">Publicado para comentarios</h2>
               <p>
                 Las casas pueden comentar hasta el {schedule.commentsClose}, y a esa hora las opciones quedan fijas y abre
-                la votación.
+                la votación. Hasta entonces puede ajustarlas: cada cambio queda en el registro público.
               </p>
+              {state.message ? <p className="font-bold">{state.message}</p> : null}
+              {pollId ? (
+                <Link href={`/polls/${pollId}`} className="inline-flex min-h-11 items-center self-start font-bold text-olive">
+                  Ver como lo ve una casa
+                </Link>
+              ) : null}
             </section>
           ) : state.message ? (
             <p className="rounded-sm bg-lime-tint px-3 py-2 text-[15px] leading-[22px] text-olive">{state.message}</p>
@@ -122,8 +146,8 @@ export function PollForm({
 
         <form onSubmit={submit} className="flex flex-col gap-5 rounded-md border border-line bg-surface p-5">
           <input type="hidden" name="issueId" value={issueId} />
-          {/* Disabled fieldsets send nothing; once published the form is only for reading. */}
-          <fieldset disabled={published || pending} className="flex flex-col gap-5">
+          {/* Disabled fieldsets send nothing; once the vote opens the form is only for reading. */}
+          <fieldset disabled={locked || pending} className="flex flex-col gap-5">
             <div className="flex flex-col gap-2">
               <label htmlFor="question" className="text-[15px] leading-5 font-bold">
                 Pregunta
@@ -244,7 +268,7 @@ export function PollForm({
                     type="checkbox"
                     name="check"
                     value={check.id}
-                    checked={published || checks.includes(check.id)}
+                    checked={locked || checks.includes(check.id)}
                     onChange={(event) =>
                       setChecks((list) =>
                         event.target.checked ? [...new Set([...list, check.id])] : list.filter((id) => id !== check.id),
@@ -264,7 +288,22 @@ export function PollForm({
             </p>
           ) : null}
 
-          {published ? null : (
+          {locked ? null : stage === "comments" ? (
+            <div className="flex flex-wrap items-center gap-3">
+              <button
+                type="submit"
+                name="intent"
+                value="edit"
+                disabled={!canPublish || pending}
+                className="min-h-12 rounded-md bg-terracotta px-6 text-[15px] font-bold text-surface hover:bg-terracotta-strong disabled:bg-sunken disabled:text-ink-muted"
+              >
+                {pending ? "Guardando…" : "Guardar cambios"}
+              </button>
+              <span className="text-[14px] leading-5 text-ink-muted">
+                {canPublish ? "Las casas verán las opciones nuevas." : "Marque la lista y corrija las observaciones para guardar."}
+              </span>
+            </div>
+          ) : (
             <div className="flex flex-wrap items-center gap-3">
               <button
                 type="submit"
@@ -290,6 +329,7 @@ export function PollForm({
             </div>
           )}
         </form>
+        {comments}
       </div>
 
       <aside className="flex min-w-0 flex-[1_1_300px] flex-col gap-6">

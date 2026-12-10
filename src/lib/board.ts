@@ -54,6 +54,10 @@ export function describeLogEntry(
       return d.issue_id === issueId
         ? `${reports === 1 ? "Llegó" : "Llegaron"} ${reportWord} de otro grupo.`
         : `${reports === 1 ? "Salió" : "Salieron"} ${reportWord} hacia «${d.issue}».`;
+    case "poll.edited":
+      return `Se ajustaron las opciones durante los comentarios: ${(d.options as string[] | undefined)?.join(" · ") ?? ""}.`;
+    case "poll.closed":
+      return `Cerró la votación. Huella: ${String(d.fingerprint ?? "").slice(0, 16).toUpperCase()}…`;
     default:
       return entry.action;
   }
