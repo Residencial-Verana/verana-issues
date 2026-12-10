@@ -117,4 +117,48 @@ select pg_temp.check(
 select pg_temp.fails($$update public.audit_log set actor = 'Alguien'$$, 'audit log cannot be edited');
 select pg_temp.fails($$delete from public.audit_log$$, 'audit log cannot be deleted');
 
+-- Step 2: suggestions while typing and filing reports.
+set role authenticated;
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000000e1', false);
+select pg_temp.check(
+  (select title from public.similar_issues('Los carros se quedan en el parqueo de visitas')) = 'Parqueos de visita ocupados',
+  'similar_issues finds an issue that shares words, ignoring plurals');
+reset role;
+insert into public.issues (title, summary) values ('Lámparas apagadas en la calle', 'Los carros pasan rápido y la calle está oscura.');
+set role authenticated;
+select pg_temp.check(
+  (select count(*) from public.similar_issues('Los carros se quedan en el parqueo de visitas')) = 1,
+  'a single shared word is not suggested next to a strong match');
+select pg_temp.check(
+  (select joined and houses = 2 from public.similar_issues('parqueos')), 'similar_issues says E-11 already backs it');
+select pg_temp.check(
+  (select count(*) from public.similar_issues('vehiculo')) = 1, 'similar_issues ignores accents');
+select pg_temp.check(
+  not exists (select 1 from public.similar_issues('de la que')), 'stop words alone suggest nothing');
+select pg_temp.fails(
+  $$select public.file_report(public.current_house_id(), 'Reporte sin pasar por el servidor', '', 'home', null, 'Título inventado', '', 'other', false, false)$$,
+  'a house cannot call file_report directly');
+
+reset role;
+select pg_temp.check(
+  (select (public.file_report((select id from public.houses where code = 'A-2'), 'La basura se acumula en la entrada principal.', '',
+     'urgent', null, 'Basura acumulada en la entrada', 'La basura se queda días en la entrada.', 'cleaning', false, false)
+   ->> 'houses')::int = 1),
+  'file_report creates a new issue with its first house');
+select pg_temp.check(
+  exists (select 1 from public.audit_log where action = 'issue.created' and details ->> 'issue' = 'Basura acumulada en la entrada'
+          and details::text not like '%A-2%'),
+  'creating an issue is logged without the reporting house');
+select pg_temp.check(
+  (select (public.file_report((select id from public.houses where code = 'E-11'), 'También la vemos desde la casa todos los días.', 'Más horarios de recolección.',
+     'home', (select id from public.issues where title = 'Basura acumulada en la entrada'), null, null, null, true, false)
+   ->> 'houses')::int = 2),
+  'file_report adds a report to an existing issue');
+select pg_temp.check(
+  (select in_tension from public.issues where title = 'Basura acumulada en la entrada'), 'a tense report marks its issue');
+select pg_temp.check(
+  (select (public.file_report((select id from public.houses where code = 'E-11'), 'Reporte que la IA no pudo agrupar todavía.', '',
+     'bother', null, null, null, null, false, false) ->> 'issue_id') is null),
+  'without an AI result the report is kept without an issue');
+
 \echo 'All schema tests passed.'

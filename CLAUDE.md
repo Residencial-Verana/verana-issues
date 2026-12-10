@@ -1,0 +1,100 @@
+@AGENTS.md
+
+# Verana: context for coding agents
+
+Platform for the 82 houses of Residencial Verana (Huehuetenango, Guatemala). Houses report problems, AI groups them, problems shared by 2+ houses enter a public ranking, the junta picks problems and drafts options, and every house votes. The majority result binds the junta. Maintainer: Henry, Casa E-11.
+
+Read `README.md` for setup. This file covers conventions, decisions and what is left.
+
+## Non-negotiable conventions
+
+- **Code in English**: tables, columns, functions, routes, components, variables, tokens, commit messages.
+- **UI text in Spanish, formal "usted"** ("Reporte un problema", "¿Ve un problema?"). The role is shown as "la junta" (code: `board`). "Administración" means office staff (code: `staff`), not the junta.
+- **Houses, never people.** No person names anywhere in the app or the database. Houses are written `E-11` and shown as "Casa E-11". Use E-11 as the example house.
+- **Commits** are authored as `Henry Campos <henry.campos@galileo.edu>` (already set as repo-local git config; check with `git config user.email`).
+- **Secrets**: `SUPABASE_SECRET_KEY` and `OPENAI_API_KEY` are server-only (`import "server-only"`). Never log them, never commit `.env.local`.
+- **Every write goes through the server** (Server Actions / Route Handlers). Sensitive writes go through `security definer` SQL functions; RLS stays closed on sensitive tables.
+
+## Stack and gotchas
+
+- Next.js 16.5 (App Router), React 19.3, TypeScript, Tailwind 4 (`@theme inline`), Supabase (`@supabase/ssr`), zod, openai SDK, vitest.
+- **This is not the Next.js from training data.** Middleware is now `src/proxy.ts`. Read `node_modules/next/dist/docs/` before using an API you are unsure of. If `PageProps`/`LayoutProps` types are missing, run `npx next typegen`.
+- `cacheComponents` is off on purpose: it conflicts with cookie sessions.
+- Fonts come from `@fontsource/*` (Atkinson Hyperlegible Next and Mono, Montserrat), not `next/font/google`.
+- Design tokens live in `design/tokens.json`. `npm run tokens` (runs before dev and build) writes `src/app/tokens.css`. Don't edit `tokens.css` by hand. Themes: Día (light) and Noche (dark), following the phone's setting.
+- No component library yet; components are hand-made with the tokens. Icons: Lucide if needed. Charts are plain HTML bars, no chart library.
+
+## Checks before every commit
+
+```bash
+npm run typecheck && npm run lint && npm test && npm run build
+npm run test:db   # needs a local Postgres; uses PGHOST/PGPORT/PGUSER
+```
+
+`test:db` creates a throwaway database, applies `supabase/tests/supabase_stub.sql` (fake `auth` schema and roles), the migrations, then `supabase/tests/schema_test.sql`. Add a check there for every new rule in SQL.
+
+## Running it locally
+
+- Node 22+. On Henry's Mac the default `node` is 20: prefix commands with `PATH=/opt/homebrew/opt/node@22/bin:$PATH`.
+- `npx supabase start` (Docker) runs Supabase locally; `npx supabase db reset` applies the migrations and `supabase/seed.sql` (local only: demo issues, a staff account and fixed codes for E-11 and B-7, listed at the top of the seed). `.env.local` points at the local stack.
+- `test:db` on this Mac: `PGHOST=/tmp PGPORT=5432 PGUSER=$(whoami) npm run test:db`.
+- Without `OPENAI_API_KEY`, reports are still saved, without an issue (see below).
+
+## What exists (step 1, done)
+
+- **Schema** `supabase/migrations/20261209000100_init.sql`:
+  - Roster: `houses` (code `^[A-G]-[0-9]{1,2}$`, block, voter owner/tenant, active), `house_accounts` (one Supabase Auth user per house), `board_members`, `staff_users`.
+  - Problems: `issues` (status enum reported → ranked → selected → in_comments → in_vote → decided → in_progress → resolved → confirmed), `reports` (impact bother/home/urgent), `endorsements` ("a mí también"). View `issue_ranking`: counts only, 2+ houses.
+  - Polls: `polls`, `poll_options` (1–4), `poll_comments`, `poll_participation` (who voted, no timestamp), `ballots` (what was voted, random receipt `XX-XXXX`, no house, no timestamp), `used_tokens`.
+  - Helpers: `current_house_id()`, `is_board()`, `is_staff()`, `log_event()`.
+  - Trust: `audit_log` (append-only, SHA-256 chain), `polls_freeze` (rules frozen on open; quorum = active houses / 2 + 1), `close_poll()` (publishes a hash of all receipts), `cast_ballot()` (the only way to vote; early close when an option reaches the majority).
+- **Houses** `20261209000200_houses.sql`: the 82 houses. A-1..16, B-1..14, C-1..14, D-1..10, E-2..14 (no E-1), F-1..13, G-1..2. The commercial Local does not vote. Majority and quorum: 42. Mirrored in `src/lib/houses.ts`.
+- **House sign-in**: access code like `E11-7KQ2-M9XD-4HPA` (`src/lib/codes.ts`, safe alphabet without 0/O/1/I/L). User `house-e-11@verana.local`, password = the code. The printed QR opens `/sign-in#c=CODE`; the fragment never reaches the server. Staff sign in at `/sign-in?staff=1`. Public sign-ups are disabled.
+- **Roster** `/roster` (staff only): issue/re-issue a code (re-issuing signs the house out everywhere), print the card with QR, set who votes (owner/tenant).
+- **Shell**: `AppHeader` (nav Inicio · Reportar · Votaciones · Junta (board) · Padrón (staff)), `HouseTag`, `StatusChip`, skip link, footer with commit SHA. Home shows the ranking from `issue_ranking`.
+- `/polls`, `/board` are placeholders.
+
+## What exists (step 2, done except merge/split)
+
+- **Report** `/report`: form from the "Reportar" design (problem, optional solution, impact). While the house types, `POST /api/issues/similar` (a Route Handler, because Server Actions run one at a time) calls `similar_issues()`: Spanish full-text search, accents ignored, results more than half as relevant as the best one, top 3. "A mí también" adds/removes an `endorsements` row through the house session (`setEndorsement`).
+- **AI** `classifyReport()` in `src/lib/ai.ts` (`responses.parse` + `zodTextFormat`): match to an open issue or draft a new title/summary, category, `names_people` with a cleaned text (names and houses become "[dato quitado]"; only the cleaned text is stored, `redacted = true`), `in_tension`. `src/lib/classification.ts` checks the answer (unknown ids dropped, lengths). If the AI is off or fails, the report is saved with `issue_id = null`, never lost and never published unfiltered.
+- **Filing** `submitReport` → `file_report()` (security definer, `service_role` only, called with the secret key after the server checked the house and ran the AI, so houses cannot publish issue titles that skipped the filter). New issues are logged as `issue.created` without the reporting house. Limit: 10 reports per house per 24 h.
+- Migration `20261209000300_reports.sql`: `issue_houses()`, `similar_issues()`, `file_report()`.
+
+## What's next (demo plan)
+
+1. ~~Repo, schema + RLS, house sign-in, roster.~~
+2. ~~**Report + "a mí también" + AI.**~~ Done; what is left of it: the junta merges/splits groups and assigns reports left without an issue, logged in `audit_log` (build it with `/board` in step 3).
+   Original plan: One server function `classifyReport()` in `src/lib/ai.ts` using the openai SDK, model from `AI_MODEL` (default `gpt-6-luna`), structured output with zod. Input: the list of open issues plus the new text. Output: match to an existing issue or a new one, category, whether it names a house or person (filter personal accusations), whether it's a "tense" topic with opposing positions. No embeddings. While typing, suggest similar existing issues so the house can endorse instead of duplicating. The junta can merge/split groups, logged in `audit_log`.
+3. **Live ranking + junta view.** Supabase Realtime on the ranking; ranking in % of houses with a severity signal. On phones the cards show title, status and count, with a "Ver detalle" toggle for the summary. `/board`: see which house filed each report (only the junta sees authorship; the public sees content and counts), select issues, and the PollSetup screen to draft up to 4 options.
+4. **Voting.** Comments phase (about 2 days) before options freeze, then 3 days of voting or early close at 42 votes for one option. Vote screen, confirm dialog (focus trap + Esc), receipt screen (receipt generated in the browser, copy button with `aria-live` "Copiado"), live participation grid (one square per house, A-1 to G-2; a map view was tried and rejected), results only after close, full receipt list published so anyone can recount.
+5. **Audit log UI, mobile polish, sample data** (first demo case: vote on agreements 1–3 of the 25/11/2026 minutes: court hours 14–20 h, scooters only on the court, parking rental at Q300/month).
+
+Not designed yet: sign-in screen polish, the comments-phase screen, and the junta view for reading comments. Follow the existing design system and ask Henry before inventing new patterns.
+
+**Before the first real vote:** blind RSA signatures (RFC 9474; the ballot request carries no session or cookies, goes to a separate route, random delay), nightly `supabase db dump` backup via GitHub Action, verification commission with read access to the log, signed commitment from the junta, and a test vote on a harmless topic.
+
+## Product rules to respect
+
+- The vote result obliges the junta to execute it. If the winning option turns out impossible, the junta publishes why and brings the topic back to a vote.
+- Nobody (junta, staff, developer) can see what a house voted. Who-voted and what-was-voted are never linkable: no shared IDs, no timestamps, no request-body logs.
+- The developer has no admin role in production.
+- Anything the junta or staff changes (codes, merges, poll rules, closes) leaves a row in `audit_log`.
+- Accessibility: WCAG 2.1 AA. 44 px touch targets, visible focus ring, non-breaking spaces in times ("14 h"), `aria-live` for "Reporte recibido" and "Copiado".
+
+## Still pending with the junta
+
+Final quorum (42 proposed), who votes for each house (owner decides between owner/tenant, to be confirmed), recording the commitment to execute results in the minutes, and naming the verification commission.
+
+## Design references
+
+- Design system "Verana": https://claude.ai/artifact/HQ1hyGt7DBYZmH6SkrDVCk
+- Demo screens (desktop and phone: home, report, vote, receipt, results, junta problem view, poll setup): https://claude.ai/artifact/NjUDrEEscuFz1susVQCgRX
+
+Both links are private to Henry. If you can't open them, ask him for screenshots of the screen you're building.
+
+## Infrastructure
+
+- GitHub: https://github.com/Residencial-Verana/verana-issues (public, Henry's personal account, not the Abo one).
+- Supabase and Vercel free tiers, created with Henry's personal account and handed to the junta later (Supabase: invite as org Owner; Vercel: the junta re-imports the repo).
+- Free-tier risks: Supabase pauses after a week without activity and has no backups; Vercel Hobby is non-commercial only.

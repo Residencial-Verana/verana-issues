@@ -7,34 +7,37 @@
   --font-display: "Montserrat", "Helvetica Neue", Arial, sans-serif;
 }
 
-html {
-  background: var(--paper);
-  color: var(--ink);
-  -webkit-text-size-adjust: 100%;
-}
+/* In a layer so Tailwind utilities (text-ink-muted on a link…) win over these defaults. */
+@layer base {
+  html {
+    background: var(--paper);
+    color: var(--ink);
+    -webkit-text-size-adjust: 100%;
+  }
 
-body {
-  font-family: var(--font-sans);
-  font-size: 17px;
-  line-height: 26px;
-}
+  body {
+    font-family: var(--font-sans);
+    font-size: 17px;
+    line-height: 26px;
+  }
 
-a {
-  color: var(--terracotta);
-}
+  a {
+    color: var(--terracotta);
+  }
 
-a:hover {
-  color: var(--terracotta-strong);
-}
+  a:hover {
+    color: var(--terracotta-strong);
+  }
 
-:focus-visible {
-  outline: 2px solid var(--focus);
-  outline-offset: 2px;
-}
+  :focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+  }
 
-::placeholder {
-  color: var(--ink-muted);
-  opacity: 1;
+  ::placeholder {
+    color: var(--ink-muted);
+    opacity: 1;
+  }
 }
 
 .skip-link {

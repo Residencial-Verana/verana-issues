@@ -6,7 +6,7 @@ Plataforma de las 82 casas de Residencial Verana (Huehuetenango) para reportar p
 - Una casa, un voto. Se ve qué casas votaron, nunca qué votó cada una.
 - Código abierto, para que cualquiera pueda revisar cómo se cuentan los votos.
 
-> Estado: **paso 1 de la demo**. Hay entrada por código de casa, padrón para administración y el esquema completo de la base de datos con sus reglas de acceso. Reportar, votaciones y la vista de la junta vienen en los siguientes pasos.
+> Estado: **paso 2 de la demo**. Hay entrada por código de casa, padrón para administración, el esquema completo con sus reglas de acceso y la página para reportar: mientras la casa escribe, ve problemas parecidos y puede sumarse con "A mí también"; la IA agrupa el reporte y quita nombres y números de casas. Votaciones y la vista de la junta vienen en los siguientes pasos.
 
 ## Cómo está hecho
 
@@ -28,6 +28,18 @@ npm install
 cp .env.example .env.local   # y complete los valores
 npm run dev                   # http://localhost:3000
 ```
+
+### En local
+
+Con Docker abierto:
+
+```bash
+npx supabase start      # Supabase local; muestra la URL y las llaves para .env.local
+npx supabase db reset   # migraciones + datos de ejemplo (supabase/seed.sql)
+npm run dev
+```
+
+Los datos de ejemplo traen problemas de muestra, una cuenta de administración y códigos fijos para las casas E-11 y B-7 (de la junta); están al inicio de `supabase/seed.sql`. Sin `OPENAI_API_KEY` los reportes se guardan igual, pero sin agruparse.
 
 ### Base de datos
 
