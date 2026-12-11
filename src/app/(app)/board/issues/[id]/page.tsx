@@ -12,6 +12,7 @@ import { TOTAL_HOUSES } from "@/lib/houses";
 import { createClient } from "@/lib/supabase/server";
 import { mergeIssue, setSelected } from "../../actions";
 import { MoveReportsForm } from "../../move-reports-form";
+import { signReportPhotos } from "@/lib/report-photos";
 import { REPORT_COLUMNS, ReportCard, type BoardReport } from "../../report-card";
 import { IssueDigest } from "./digest";
 
@@ -99,6 +100,7 @@ export default async function BoardIssuePage({ params }: PageProps<"/board/issue
   const urgent = counts?.urgent ?? 0;
   const place = (ranking ?? []).findIndex((row) => row.id === id) + 1;
   const reports = (reportRows ?? []) as BoardReport[];
+  const photoUrls = await signReportPhotos(reports);
   const regroupable = REGROUPABLE.includes(issue.status);
   const destinations = others ?? [];
 
@@ -152,7 +154,7 @@ export default async function BoardIssuePage({ params }: PageProps<"/board/issue
             </span>
           </div>
           {reports.map((report) => (
-            <ReportCard key={report.id} report={report}>
+            <ReportCard key={report.id} report={report} photoUrls={photoUrls}>
               {regroupable ? (
                 <label className="flex min-h-11 cursor-pointer items-center gap-3 self-start text-[15px]">
                   <input

@@ -41,6 +41,16 @@ describe("sanitizeClassification", () => {
     expect(sanitizeClassification({ ...raw, title: " " }, input)).toBeNull();
   });
 
+  it("rejects a public title or summary that names a house or a plate", () => {
+    expect(sanitizeClassification({ ...raw, title: "Carro P-123BCD en el parqueo de visitas" }, input)).toBeNull();
+    expect(sanitizeClassification({ ...raw, summary: "Un pickup M 456KLM ocupa la banqueta." }, input)).toBeNull();
+    expect(sanitizeClassification({ ...raw, title: "Basura frente a E-11" }, input)).toBeNull();
+    // Prices and measures are not plates.
+    expect(
+      sanitizeClassification({ ...raw, summary: "Alquiler de parqueo a Q300 por mes, 20 m de banqueta." }, input),
+    ).not.toBeNull();
+  });
+
   it("rejects a cleaned text too short to store", () => {
     expect(sanitizeClassification({ ...raw, clean_body: "[dato]" }, input)).toBeNull();
   });

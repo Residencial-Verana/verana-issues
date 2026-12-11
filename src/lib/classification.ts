@@ -27,6 +27,12 @@ export type Classification = {
   redacted: boolean;
 };
 
+/**
+ * House codes ("E-11") and Guatemalan plates ("P-123BCD", "M 456KLM") in public text. The title and summary go to
+ * the ranking, while photos are for the junta only: whatever the AI read off a photo must not reach them.
+ */
+const IDENTIFIES = /\b[A-G]-\d{1,2}\b|\b[A-Z]{1,2}[- ]?\d{3}[- ]?[A-Z]{3}\b/;
+
 const clip = (text: string, max: number) => (text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text);
 
 export function sanitizeClassification(
@@ -35,6 +41,8 @@ export function sanitizeClassification(
 ): Classification | null {
   const title = clip(raw.title.trim(), 140);
   if (title.length < 3) return null;
+  // Not worth a retry: the report is kept without an issue and the junta places it by hand.
+  if (IDENTIFIES.test(raw.title) || IDENTIFIES.test(raw.summary)) return null;
 
   const body = raw.names_people ? raw.clean_body.trim() : input.body;
   const solution = raw.names_people ? raw.clean_solution.trim() : input.solution;

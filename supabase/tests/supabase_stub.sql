@@ -22,3 +22,7 @@ create schema realtime;
 create table realtime.sent (event text, topic text, private boolean);
 create function realtime.send(payload jsonb, event text, topic text, private boolean default true) returns void
 language sql as $$ insert into realtime.sent values (event, topic, private) $$;
+-- Storage: only the bucket list, which migrations fill.
+create schema storage;
+create table storage.buckets (id text primary key, name text not null, public boolean default false,
+  file_size_limit bigint, allowed_mime_types text[]);

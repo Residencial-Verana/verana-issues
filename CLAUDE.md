@@ -113,6 +113,14 @@ npm run test:db   # needs a local Postgres; uses PGHOST/PGPORT/PGUSER
 - Trigger `board_members_audit` (migration `20261210000500_board_members_log.sql`) logs `board.member_added` / `board.member_removed` for every change, including straight SQL (actor "Sistema"). `update` is revoked: rows are only added or removed.
 - `/log` shows "La junta hoy" under its intro, so every house sees who can read report authorship.
 
+## Report photos (done)
+
+- A report carries up to 3 photos (`src/lib/photos.ts` holds the limits). The browser shrinks each one in a worker (`report/photo-worker.ts`) with Squoosh's codecs (`@jsquash/resize` Lanczos, `@jsquash/webp` at quality 82, then 72 and 62 if it is still over 1.4 MB) to at most 1920 px a side. Redrawing drops EXIF, so no GPS or camera data is sent, and `createImageBitmap` applies the rotation first. Safari's canvas cannot encode WebP, which is why it is WASM. The file input has no `name`: only the WebP copies are sent.
+- `submitReport` checks every file again (`webpSize()` reads the WebP header; size and side limits), uploads them under random names to the private `report-photos` bucket with the secret key, and passes `[{path, width, height}]` to `file_report()` (column `reports.photos`, at most 3). If filing fails, the uploads are removed. `experimental.serverActions.bodySizeLimit` is 4.5 MB, Vercel's own cap.
+- The bucket has no storage policies. `signReportPhotos()` signs 1-hour links only for reports the caller already read through RLS, so only the junta sees them (on `/board` and the issue page). The form asks to avoid faces and plates.
+- `classifyReport()` also gets the photos (`detail: "low"`, about 85 tokens each) to understand and group the report; the junta digest does not. Photos are junta-only but the title and summary are public, so the prompt forbids describing people, plates, house numbers or vehicles, and `sanitizeClassification()` drops an answer whose title or summary holds a house code or a Guatemalan plate (the report is kept without an issue for the junta to place). OpenAI receives the photos: tell the junta and the houses.
+- Houses can no longer insert into `reports` directly (policy dropped): every report goes through `file_report()`.
+
 ## Design critique pass (done)
 
 - **Shared confirm** `src/components/confirm.tsx`: `useConfirm()` (native `<dialog>`, focus starts on the safe button, Esc cancels) and `ConfirmSubmit` for server forms. Used for merging issues, publishing a poll (shows the question, options and dates), and every roster change. Do not use `window.confirm`.

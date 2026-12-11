@@ -5,6 +5,7 @@ import { useActionState, useEffect, useRef, useState, useTransition } from "reac
 import type { SimilarIssue } from "@/app/api/issues/similar/route";
 import { IMPACT_LABELS } from "@/lib/board";
 import { setEndorsement, submitReport, type ReportState } from "./actions";
+import { PhotoPicker, type PreparedPhoto } from "./photo-picker";
 
 const IMPACTS = Object.entries(IMPACT_LABELS).map(([id, label]) => ({ id, label }));
 
@@ -16,6 +17,8 @@ export function ReportForm({ houseCode }: { houseCode: string }) {
   const [solution, setSolution] = useState("");
   const [impact, setImpact] = useState<string>("home");
   const [joinedIssueId, setJoinedIssueId] = useState("");
+  const [photos, setPhotos] = useState<PreparedPhoto[]>([]);
+  const [preparing, setPreparing] = useState(0);
   const [similar, setSimilar] = useState<SimilarIssue[]>([]);
   const [joinError, setJoinError] = useState("");
   const [joining, startJoin] = useTransition();
@@ -25,8 +28,12 @@ export function ReportForm({ houseCode }: { houseCode: string }) {
   const bodyRef = useRef<HTMLTextAreaElement>(null);
 
   const [state, action, pending] = useActionState<ReportState, FormData>(async (prev, formData) => {
+    // Only the shrunk WebP copies are sent; the file input has no name, so originals never leave the phone.
+    for (const photo of photos) formData.append("photos", photo.file);
     const result = await submitReport(prev, formData);
     if (result.sentAt) {
+      for (const photo of photos) URL.revokeObjectURL(photo.url);
+      setPhotos([]);
       setBody("");
       setSolution("");
       setImpact("home");
@@ -215,6 +222,8 @@ export function ReportForm({ houseCode }: { houseCode: string }) {
           />
         </div>
 
+        <PhotoPicker photos={photos} setPhotos={setPhotos} preparing={preparing} setPreparing={setPreparing} />
+
         <fieldset className="flex min-w-0 flex-col gap-2">
           <legend className="mb-2 text-[15px] leading-5 font-bold">¿Cuánto le afecta?</legend>
           <div className="flex flex-wrap gap-2">
@@ -250,10 +259,16 @@ export function ReportForm({ houseCode }: { houseCode: string }) {
         <div className="flex flex-wrap items-center gap-3">
           <button
             type="submit"
-            disabled={pending}
+            disabled={pending || preparing > 0}
             className="min-h-12 rounded-md bg-terracotta px-6 text-[15px] font-bold text-surface hover:bg-terracotta-strong disabled:bg-sunken disabled:text-ink-muted"
           >
-            {pending ? "Enviando…" : joinedIssueId ? "Enviar también mi descripción" : "Enviar reporte"}
+            {pending
+              ? "Enviando…"
+              : preparing > 0
+                ? "Preparando fotos…"
+                : joinedIssueId
+                  ? "Enviar también mi descripción"
+                  : "Enviar reporte"}
           </button>
           <span className="text-[14px] leading-5 text-ink-muted">
             Se enviará como reporte de la <span className="whitespace-nowrap">Casa {houseCode}</span>.

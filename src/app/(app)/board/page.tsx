@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { StatusChip, type IssueStatus } from "@/components/status-chip";
 import { REGROUPABLE, shownStatus } from "@/lib/board";
+import { signReportPhotos } from "@/lib/report-photos";
 import { createClient } from "@/lib/supabase/server";
 import { MoveReportsForm } from "./move-reports-form";
 import { REPORT_COLUMNS, ReportCard, type BoardReport } from "./report-card";
@@ -30,6 +31,7 @@ export default async function BoardPage() {
     .sort((a, b) => b.houses - a.houses || b.urgent - a.urgent || a.title.localeCompare(b.title));
   const destinations = issues.filter((issue) => REGROUPABLE.includes(issue.status));
   const loose = (looseRows ?? []) as BoardReport[];
+  const photoUrls = await signReportPhotos(loose);
 
   return (
     <div className="flex flex-col gap-10">
@@ -45,7 +47,7 @@ export default async function BoardPage() {
             Póngalos en un problema para que cuenten en el ranking.
           </p>
           {loose.map((report) => (
-            <ReportCard key={report.id} report={report}>
+            <ReportCard key={report.id} report={report} photoUrls={photoUrls}>
               <div className="mt-2 border-t border-line pt-3">
                 <MoveReportsForm reportIds={[report.id]} issues={destinations} submitLabel="Mover reporte" />
               </div>

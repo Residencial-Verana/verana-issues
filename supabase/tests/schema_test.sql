@@ -42,11 +42,15 @@ select pg_temp.check((select count(*) from public.audit_log where action = 'hous
 insert into public.issues (id, title, summary) values
   ('11111111-1111-1111-1111-111111111111', 'Parqueos de visita ocupados', 'Vehículos de residentes por días.');
 
+insert into public.reports (issue_id, house_id, body)
+select '11111111-1111-1111-1111-111111111111', id, 'Hay carros que se quedan días en visitas.' from public.houses where code = 'E-11';
+
 set role authenticated;
 select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000000e1', false);
 select pg_temp.check(public.current_house_id() = (select id from public.houses where code = 'E-11'), 'E-11 session resolves its house');
-insert into public.reports (issue_id, house_id, body)
-values ('11111111-1111-1111-1111-111111111111', public.current_house_id(), 'Hay carros que se quedan días en visitas.');
+select pg_temp.fails(
+  $$insert into public.reports (house_id, body) values (public.current_house_id(), 'Reporte sin pasar por el servidor')$$,
+  'a house cannot write a report straight into the table');
 select pg_temp.fails(
   $$insert into public.reports (house_id, body) select id, 'Reporte a nombre de otra casa' from public.houses where code = 'A-2'$$,
   'a house cannot report as another house');
@@ -174,6 +178,16 @@ select pg_temp.check(
   (select (public.file_report((select id from public.houses where code = 'E-11'), 'Reporte que la IA no pudo agrupar todavía.', '',
      'bother', null, null, null, null, false, false) ->> 'issue_id') is null),
   'without an AI result the report is kept without an issue');
+select public.file_report((select id from public.houses where code = 'E-11'), 'Reporte con fotos de la banqueta rota.', '',
+  'home', null, 'Banqueta rota', '', 'other', false, false, '[{"path": "a.webp", "width": 1920, "height": 1440}]');
+select pg_temp.check(
+  (select photos -> 0 ->> 'path' = 'a.webp' from public.reports where body like 'Reporte con fotos%'), 'file_report keeps the photos');
+select pg_temp.fails(
+  $$select public.file_report((select id from public.houses where code = 'E-11'), 'Reporte con demasiadas fotos.', '',
+    'home', null, null, null, null, false, false, '[{}, {}, {}, {}]')$$,
+  'a report holds at most 3 photos');
+select pg_temp.check(
+  exists (select 1 from storage.buckets where id = 'report-photos' and not public), 'the photo bucket is private');
 
 -- Step 3: live ranking and the junta's tools.
 select pg_temp.check(
