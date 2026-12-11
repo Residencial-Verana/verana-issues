@@ -121,6 +121,11 @@ npm run test:db   # needs a local Postgres; uses PGHOST/PGPORT/PGUSER
 - `classifyReport()` also gets the photos (`detail: "low"`, about 85 tokens each) to understand and group the report; the junta digest does not. Photos are junta-only but the title and summary are public, so the prompt forbids describing people, plates, house numbers or vehicles, and `sanitizeClassification()` drops an answer whose title or summary holds a house code or a Guatemalan plate (the report is kept without an issue for the junta to place). OpenAI receives the photos: tell the junta and the houses.
 - Houses can no longer insert into `reports` directly (policy dropped): every report goes through `file_report()`.
 
+## Demo through ngrok (done)
+
+- `npm run demo` (`scripts/demo.sh`) serves a production build from this computer on port 3100 through ngrok, built with `NEXT_PUBLIC_SITE_URL` = the ngrok address (card QR codes) and `NEXT_PUBLIC_SUPABASE_THROUGH_APP=1`.
+- The local Supabase must never be exposed whole: its secret key is the same on every computer. In that mode the browser reaches Supabase through the app on four paths only (`rewrites()` in `next.config.ts`: realtime websocket, `rpc/audit_chain`, `auth/v1/token`, signed photo links). Everything else is 404, and the proxy sends visitors without a session to sign-in first. `src/lib/supabase/browser.ts` keeps the server's cookie name, since it derives from the URL's host; `signReportPhotos()` returns relative links.
+
 ## Design critique pass (done)
 
 - **Shared confirm** `src/components/confirm.tsx`: `useConfirm()` (native `<dialog>`, focus starts on the safe button, Esc cancels) and `ConfirmSubmit` for server forms. Used for merging issues, publishing a poll (shows the question, options and dates), and every roster change. Do not use `window.confirm`.

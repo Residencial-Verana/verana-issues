@@ -1,4 +1,5 @@
 import "server-only";
+import { supabaseThroughApp, supabaseUrl } from "@/lib/env";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { ReportPhoto } from "@/lib/photos";
 
@@ -14,7 +15,10 @@ export async function signReportPhotos(reports: { photos: ReportPhoto[] }[]): Pr
   const { data } = await createAdminClient()
     .storage.from(PHOTO_BUCKET)
     .createSignedUrls(paths, 60 * 60);
-  return new Map((data ?? []).flatMap((item) => (item.path && item.signedUrl ? [[item.path, item.signedUrl]] : [])));
+  const link = (url: string) => (supabaseThroughApp() ? url.replace(supabaseUrl(), "") : url);
+  return new Map(
+    (data ?? []).flatMap((item) => (item.path && item.signedUrl ? [[item.path, link(item.signedUrl)]] : [])),
+  );
 }
 
 /** Removes photos uploaded for a report that was then not filed. */

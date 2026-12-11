@@ -41,6 +41,16 @@ npm run dev
 
 Los datos de ejemplo traen problemas de muestra, una cuenta de administración y códigos fijos para las casas E-11 y B-7 (de la junta); están al inicio de `supabase/seed.sql`. También traen el caso de demostración: ratificar los acuerdos 1 a 3 del acta del 25/11/2026. El acuerdo 1 (horario de la cancha) ya cerró y quedó decidido, el 2 (patinetas) está en votación y el 3 (parqueos a Q300) está en comentarios. Las fechas son relativas al momento del reset, así que la demo funciona cualquier día; E-11 y B-7 todavía no han votado ni comentado. Sin `OPENAI_API_KEY` los reportes se guardan igual, pero sin agruparse.
 
+### Demo desde su computadora (ngrok)
+
+Mientras no haya hosting pagado, la app se puede mostrar desde su computadora con [ngrok](https://ngrok.com) (cuenta gratuita, `ngrok config add-authtoken …` una vez). Con Supabase local corriendo:
+
+```bash
+npm run demo
+```
+
+Abre el túnel, construye la app con la dirección de ngrok (también para los QR de las tarjetas) y la sirve en el puerto 3100. La dirección sale en pantalla; Ctrl+C lo detiene todo. Mientras corre, cualquiera con la dirección llega a la app, y los códigos de E-11, B-7 y administración del seed son públicos: compártala solo con quien vea la demo y deténgala al terminar. La computadora tiene que quedar encendida y despierta. ngrok gratis muestra una advertencia la primera vez que alguien abre la dirección.
+
 ### Base de datos
 
 Con la [CLI de Supabase](https://supabase.com/docs/guides/local-development) (ya viene en `devDependencies`):
