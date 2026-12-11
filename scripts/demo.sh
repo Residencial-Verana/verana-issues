@@ -12,7 +12,8 @@ trap 'kill $NGROK ${NEXT:-} 2>/dev/null' EXIT
 
 # Free accounts get one fixed address; read it from the agent before building, since it goes into the QR codes.
 for _ in $(seq 1 30); do
-  URL=$(curl -s http://127.0.0.1:4040/api/tunnels | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{console.log(JSON.parse(s).tunnels[0].public_url)}catch{}})')
+  # Until the agent is up, curl fails: keep waiting instead of stopping the script.
+  URL=$(curl -s http://127.0.0.1:4040/api/tunnels 2>/dev/null | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{console.log(JSON.parse(s).tunnels[0].public_url)}catch{}})' || true)
   [ -n "$URL" ] && break
   sleep 1
 done
