@@ -1,4 +1,5 @@
 import { type NextRequest } from "next/server";
+import { siteUrl } from "@/lib/env";
 import { z } from "zod";
 import { getViewer } from "@/lib/auth";
 import { buildCertificate, certificateFileName } from "@/lib/certificate";
@@ -15,7 +16,12 @@ export async function GET(request: NextRequest, ctx: RouteContext<"/api/polls/[i
   if (!z.guid().safeParse(id).success) return new Response("No existe.", { status: 404 });
 
   const supabase = await createClient();
-  const { data: poll } = await supabase.from("polls").select(POLL_COLUMNS).eq("id", id).eq("status", "closed").maybeSingle<Poll>();
+  const { data: poll } = await supabase
+    .from("polls")
+    .select(POLL_COLUMNS)
+    .eq("id", id)
+    .eq("status", "closed")
+    .maybeSingle<Poll>();
   if (!poll?.close_hash || !poll.closed_at) return new Response("La votación todavía no cerró.", { status: 404 });
 
   const [{ data: results }, { data: receipts }, voters, { data: keyLog }, { data: lastLog }] = await Promise.all([
@@ -48,7 +54,8 @@ export async function GET(request: NextRequest, ctx: RouteContext<"/api/polls/[i
     closeHash: poll.close_hash,
     keyFingerprint: keyLog?.details.fingerprint ?? null,
     log: lastLog,
-    url: `${request.nextUrl.origin}/polls/${id}`,
+    // The same address as the card QR codes; behind a tunnel the request would name this server instead.
+    url: `${siteUrl()}/polls/${id}`,
     generatedAt: new Date(),
   });
 

@@ -288,7 +288,9 @@ export function VoteForm({
     );
   }
 
-  if (alreadyVoted) {
+  // While this page is sending the vote, the live refresh already counts the house (its ballot was taken):
+  // keep the dialog until the receipt arrives instead of saying it already voted.
+  if (alreadyVoted && phase === "choosing") {
     return (
       <section className="flex flex-col gap-2 rounded-md bg-lime-tint p-5 text-olive">
         <h2 className="text-[20px] leading-[26px] font-bold">Su casa ya votó</h2>
